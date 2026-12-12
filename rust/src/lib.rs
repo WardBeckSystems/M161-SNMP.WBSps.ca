@@ -253,6 +253,7 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
                 Kind::DeviceManager => ("deviceManager", String::new(), String::new()),
                 Kind::ClassManager => ("classManager", String::new(), String::new()),
                 Kind::Endpoint { path, get, post } => ("endpoint", [(*get, "GET"), (*post, "POST")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>().join(" "), path.clone()),
+                Kind::Monitor(k) => ("monitor", String::new(), k.clone()),
                 Kind::Param(p) => {
                     let v = all.iter().find(|e| e.param.path == p.path).map(|e| e.value.clone()).unwrap_or(Json::Null);
                     ("parameter", match v { Json::Null => String::new(), Json::String(s) => s, v => v.to_string() }, p.path.clone())
@@ -322,6 +323,12 @@ pub fn status(query: &str) -> Json {
         let (list, next) = rows(&tree, from.as_ref(), limit);
         return json!({"installed": true, "tree": t, "name": name, "total": tree.len(), "rows": list, "next": next});
     }
+    // a MIB not walked since the Tap started is walked now: someone looks (the face polls only while it shows)
+    let unwalked: Vec<u32> = {
+        let st = state();
+        st.sources.iter().filter(|s| !st.walks.contains_key(&s.id)).map(|s| s.id).collect()
+    };
+    unwalked.into_iter().for_each(walk);
     let st = state();
     let sources: Vec<Json> = st.sources.iter().map(|s| {
         let w = st.walks.get(&s.id).cloned().unwrap_or_default();

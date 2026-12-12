@@ -184,16 +184,18 @@ export class SnmpView {
     for (const s of sources) {
       const id = String(s.id), t = this.trees.get(id);
       if (s.state === 'ok' && (!t || t.at !== s.at)) { this.load(id, true); this.trees.get(id)!.at = s.at; }
-      else this.paintTree(id);
+      else this.paintTree(id, s.state);
     }
     if (this.showTap) this.paintTree('tap');
   }
 
-  private paintTree(id: string): void {
+  /** A tree's rows on its card; `state` the walk's (a failed one has nothing to show, one under way says so). */
+  private paintTree(id: string, state = 'ok'): void {
     const box = this.el.querySelector<HTMLElement>(`[data-snmp-tree="${CSS.escape(id)}"]`);
     const t = this.trees.get(id);
     if (!box) return;
-    if (!t || (!t.rows.length && t.loading)) { box.innerHTML = '<div class="snmp-hint">Reading…</div>'; return; }
+    if (!t?.rows.length && state === 'error') { box.innerHTML = '<div class="snmp-hint">Nothing read</div>'; return; }
+    if (!t || (!t.rows.length && t.loading) || !t.rows.length) { box.innerHTML = `<div class="snmp-hint">${state === 'walking' ? 'Walking…' : 'Reading…'}</div>`; return; }
     const top = box.scrollTop;
     box.innerHTML = t.rows.map((r) => `<div class="snmp-r" title="${esc(`${r.oid} · ${r.type}`)}"><span class="snmp-o">${esc(r.name ?? r.oid)}</span><span class="snmp-v">${esc(r.value)}</span></div>`).join('')
       + (t.next ? `<div class="snmp-hint">${t.rows.length} of ${t.total} · scroll for more</div>` : '');

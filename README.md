@@ -51,7 +51,7 @@ Saved in `snmp.json` beside the Tap's log (mode 0600: it holds the v3 passwords)
 ## Checked
 
 - `cargo test -p wbs-snmp`: BER, OIDs and their order, PDUs, the v3 message layout, RFC 3414's key vectors (`maplesyrup`), AES round trip, the tree layout, the agent's GET / GETNEXT / GETBULK / SET.
-- Against net-snmp 5.9 `snmpd` (2026-12-12): v2c, v3 SHA+AES and v3 MD5 each walked the whole agent (29 090 objects in about 0.5 s). A wrong password and an unknown user were reported as such. `snmpwalk -v2c` over the Tap's transmitter read 102 098 varbinds (45 IS-12 devices, 5 550 IS-12 objects, 5 220 tallies). `snmpget -v1` answered, a wrong community got no answer, and a re-transmitted MIB's `sysName` was read back under `wbsTap.6.2`.
+- Against net-snmp 5.9 `snmpd` (2026-12-12): v2c, v3 SHA+AES and v3 MD5 each walked the whole agent (29 090 objects in about 0.5 s). A wrong password and an unknown user were reported as such. `snmpwalk -v2c` over the Tap's transmitter read 102 098 varbinds (45 IS-12 devices, 5 550 IS-12 objects, 5 220 tallies). `snmpget -v1` answered, a wrong community got no answer, and a re-transmitted MIB's `sysName` was read back under `wbsTap.6.2`. net-snmp loads `WBS-TAP-MIB` and names what the Tap sends (`WBS-TAP-MIB::wbsTallyState.1 = INTEGER: on(2)`). Each MIB module took the agent's sysName (`BENCH-AGENT`).
 
 ## Where it is mounted
 
