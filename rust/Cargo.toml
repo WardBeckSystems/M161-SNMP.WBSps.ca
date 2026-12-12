@@ -1,0 +1,27 @@
+[package]
+name = "wbs-snmp"
+description = "SNMP: receivers that walk any agent's whole MIB (v1 / v2c / v3), and a transmitter of the Tap's NMOS IS-12 tree, IS-07 tallies and the re-transmitted MIBs"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+name = "wbs_snmp"
+
+[dependencies]
+serde_json.workspace = true
+wbs-common.workspace = true
+wbs-log.workspace = true
+wbs-plugin.workspace = true
+wbs-is07.workspace = true
+wbs-is12.workspace = true
+# SNMPv3 user-based security: HMAC-96 (MD5 / SHA-1) and AES-128 CFB
+hmac = "0.12"
+md-5 = "0.10"
+sha1 = "0.10"
+aes = "0.8"
+
+[build-dependencies]
+wbs-plugin-build.workspace = true

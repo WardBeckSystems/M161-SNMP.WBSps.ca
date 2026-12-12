@@ -1,0 +1,28 @@
+/*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
+/* SNMP in the Discovery bay: the AGENT module, then one module per MIB added (laid out as css/components/discovery.css),
+   each MIB's tree on the strip card, in the theme's tokens */
+.snmp-rack { display: flex; flex: none; }
+.routing-unit .snmp-rack { display: contents; }
+.snmp-keys { display: flex; flex-direction: column; gap: 4px; }
+.snmp-keys .dv-key { padding: 3px 5px; text-align: center; text-decoration: none; }
+.snmp-keys.snmp-row { flex-direction: row; align-items: center; }
+.snmp-keys.snmp-row .dv-key { flex: 1 1 0; }
+.snmp-mode { font: 700 0.55rem ui-monospace, monospace; letter-spacing: 0.04em; opacity: 0.85; overflow-wrap: anywhere; }
+.snmp-add { margin-top: auto; }
+.snmp-in { width: 100%; box-sizing: border-box; font: 500 0.6rem/1.3 monospace; padding: 3px 5px; background: var(--pg-lane); color: var(--pg-text); border: 1px solid var(--pg-lane-line); border-radius: 3px; }
+.snmp-msg { font: 700 0.55rem ui-monospace, monospace; overflow-wrap: anywhere; }
+.dv-m498.snmp-mib-mod { width: 360px; }
+.snmp-head { display: flex; flex-direction: column; gap: 1px; font: 600 0.58rem/1.3 ui-monospace, monospace; }
+.snmp-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.snmp-sub { opacity: 0.85; }
+.snmp-error { overflow-wrap: anywhere; }
+.snmp-tree {
+  flex: 1 1 auto; min-height: 0; overflow: auto; box-sizing: border-box; padding: 2px 4px;
+  background: var(--wbs-strip, #f4f1e6); color: var(--wbs-strip-ink, #111); border: 1px solid var(--wbs-strip-edge, #9a968a);
+  font: 600 0.56rem/1.35 ui-monospace, monospace;
+}
+.snmp-r { display: grid; grid-template-columns: minmax(6em, 44%) minmax(0, 1fr); gap: 6px; padding: 1px 0; border-bottom: 1px solid var(--wbs-strip-rule, #d2cdbd); }
+.snmp-o { color: var(--wbs-strip-sub, #444); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snmp-v { overflow-wrap: anywhere; max-height: 4.1em; overflow: hidden; }
+.snmp-hint { opacity: 0.7; padding: 4px 2px; }
+.snmp-tools .dv-btn, .snmp-mib-mod .dv-x { color: var(--wbs-ink, #e6eaee); border-color: currentColor; }

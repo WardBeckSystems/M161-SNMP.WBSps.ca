@@ -1,0 +1,7 @@
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+//! Build step: this plugin's own endpoint catalogue (Plugin::endpoints), as every Tap plugin.
+
+fn main() {
+    wbs_plugin_build::endpoints();
+    println!("cargo:rerun-if-changed=WBS-TAP-MIB.txt");
+}

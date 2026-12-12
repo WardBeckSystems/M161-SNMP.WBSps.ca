@@ -1,0 +1,188 @@
+-- Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License,
+-- Version 2.0. Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+--
+-- The Ward-Beck Audio Tap's SNMP transmitter (SNMP.WBSps.ca, rust/src/mib.rs): every Tap module as its NMOS IS-12
+-- device with every object, every NMOS IS-07 tally and its state, the MIBs the Tap receives, and those it
+-- re-transmits.
+--
+-- The enterprise arc 32473 is IANA's number for documentation (RFC 5612), used until Ward-Beck has its own. The Tap
+-- serves this module under WBS_SNMP_ROOT when that is set.
+
+WBS-TAP-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, Unsigned32, Gauge32, TimeTicks, enterprises
+        FROM SNMPv2-SMI
+    DisplayString
+        FROM SNMPv2-TC;
+
+wbsTap MODULE-IDENTITY
+    LAST-UPDATED "202612120000Z"
+    ORGANIZATION "Ward-Beck Systems (WBSps.ca)"
+    CONTACT-INFO "https://github.com/WardBeckSystems/SNMP.WBSps.ca"
+    DESCRIPTION  "The Ward-Beck Audio Tap: its NMOS IS-12 control tree, IS-07 tallies and the MIBs it receives."
+    REVISION     "202612120000Z"
+    DESCRIPTION  "First version."
+    ::= { enterprises 32473 1 }
+
+wbsTapInfo       OBJECT IDENTIFIER ::= { wbsTap 1 }
+wbsIs12Devices   OBJECT IDENTIFIER ::= { wbsTap 2 }
+wbsIs12Objects   OBJECT IDENTIFIER ::= { wbsTap 3 }
+wbsTallies       OBJECT IDENTIFIER ::= { wbsTap 4 }
+wbsSources       OBJECT IDENTIFIER ::= { wbsTap 5 }
+
+-- wbsRetransmit (wbsTap 6): each re-transmitted MIB under its source's index, its own OIDs whole after it:
+-- wbsTap.6.<wbsSourceIndex>.<the agent's OID> carries the agent's value, as it was walked (every 5 minutes).
+wbsRetransmit    OBJECT IDENTIFIER ::= { wbsTap 6 }
+
+-- ---- wbsTapInfo ----
+
+wbsTapHost OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The Tap's host name." ::= { wbsTapInfo 1 }
+wbsTapVersion OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The Tap's version." ::= { wbsTapInfo 2 }
+wbsTapUpTime OBJECT-TYPE
+    SYNTAX TimeTicks MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Time since the SNMP plugin started." ::= { wbsTapInfo 3 }
+wbsTapDevices OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "IS-12 devices (Tap modules) in wbsIs12DeviceTable." ::= { wbsTapInfo 4 }
+wbsTapTallies OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "IS-07 tallies in wbsTallyTable." ::= { wbsTapInfo 5 }
+wbsTapSources OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "MIBs received, in wbsSourceTable." ::= { wbsTapInfo 6 }
+
+-- ---- wbsIs12DeviceTable: one row per Tap module, its NMOS IS-12 device ----
+
+wbsIs12DeviceTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF WbsIs12DeviceEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "Every Tap module as an NMOS IS-12 device." ::= { wbsIs12Devices 1 }
+wbsIs12DeviceEntry OBJECT-TYPE
+    SYNTAX WbsIs12DeviceEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "One device." INDEX { wbsIs12DevIndex } ::= { wbsIs12DeviceTable 1 }
+WbsIs12DeviceEntry ::= SEQUENCE {
+    wbsIs12DevIndex Integer32, wbsIs12DevModule DisplayString, wbsIs12DevControl DisplayString, wbsIs12DevObjects Gauge32 }
+wbsIs12DevIndex OBJECT-TYPE
+    SYNTAX Integer32 (1..2147483647) MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Row number (the Tap's plugin order)." ::= { wbsIs12DeviceEntry 1 }
+wbsIs12DevModule OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The module's name (patchbay, faders …)." ::= { wbsIs12DeviceEntry 2 }
+wbsIs12DevControl OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its IS-12 control endpoint (ws://host:9014/x-nmos/ncp/v1.0/<module>)." ::= { wbsIs12DeviceEntry 3 }
+wbsIs12DevObjects OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Objects in its device model." ::= { wbsIs12DeviceEntry 4 }
+
+-- ---- wbsIs12ObjectTable: every object of every device, indexed by device and IS-12 oid ----
+
+wbsIs12ObjectTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF WbsIs12ObjectEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "The whole IS-12 control tree: blocks, managers, API endpoints and parameters." ::= { wbsIs12Objects 1 }
+wbsIs12ObjectEntry OBJECT-TYPE
+    SYNTAX WbsIs12ObjectEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "One object." INDEX { wbsIs12DevIndex, wbsIs12ObjOid } ::= { wbsIs12ObjectTable 1 }
+WbsIs12ObjectEntry ::= SEQUENCE {
+    wbsIs12ObjOid Unsigned32, wbsIs12ObjRole DisplayString, wbsIs12ObjClassId DisplayString, wbsIs12ObjKind DisplayString,
+    wbsIs12ObjDescription DisplayString, wbsIs12ObjOwner Unsigned32, wbsIs12ObjValue DisplayString,
+    wbsIs12ObjPath DisplayString, wbsIs12ObjUserLabel DisplayString }
+wbsIs12ObjOid OBJECT-TYPE
+    SYNTAX Unsigned32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The object's IS-12 oid (1 the root block)." ::= { wbsIs12ObjectEntry 1 }
+wbsIs12ObjRole OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its role." ::= { wbsIs12ObjectEntry 2 }
+wbsIs12ObjClassId OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its MS-05-02 class id, dotted (1.2.0.3)." ::= { wbsIs12ObjectEntry 3 }
+wbsIs12ObjKind OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "block, deviceManager, classManager, endpoint or parameter." ::= { wbsIs12ObjectEntry 4 }
+wbsIs12ObjDescription OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its description." ::= { wbsIs12ObjectEntry 5 }
+wbsIs12ObjOwner OBJECT-TYPE
+    SYNTAX Unsigned32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The oid of the block that holds it (0: none)." ::= { wbsIs12ObjectEntry 6 }
+wbsIs12ObjValue OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "A parameter's value now; an endpoint's methods (GET POST); a block's members." ::= { wbsIs12ObjectEntry 7 }
+wbsIs12ObjPath OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "An endpoint's /api path, a parameter's path." ::= { wbsIs12ObjectEntry 8 }
+wbsIs12ObjUserLabel OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The user label an IS-12 controller set." ::= { wbsIs12ObjectEntry 9 }
+
+-- ---- wbsTallyTable: every NMOS IS-07 tally ----
+
+wbsTallyTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF WbsTallyEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "Every lamp and key the Tap publishes as an IS-07 tally." ::= { wbsTallies 1 }
+wbsTallyEntry OBJECT-TYPE
+    SYNTAX WbsTallyEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "One tally." INDEX { wbsTallyIndex } ::= { wbsTallyTable 1 }
+WbsTallyEntry ::= SEQUENCE {
+    wbsTallyIndex Integer32, wbsTallyPath DisplayString, wbsTallyLabel DisplayString, wbsTallyGroup DisplayString,
+    wbsTallyValue DisplayString, wbsTallyState INTEGER, wbsTallyFrom DisplayString, wbsTallyChanged Integer32 }
+wbsTallyIndex OBJECT-TYPE
+    SYNTAX Integer32 (1..2147483647) MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Row number (the order the tallies came in)." ::= { wbsTallyEntry 1 }
+wbsTallyPath OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its path (m490/1/on)." ::= { wbsTallyEntry 2 }
+wbsTallyLabel OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "What a person reads." ::= { wbsTallyEntry 3 }
+wbsTallyGroup OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The view or rack it is on." ::= { wbsTallyEntry 4 }
+wbsTallyValue OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its value (true, false, a number, a word)." ::= { wbsTallyEntry 5 }
+wbsTallyState OBJECT-TYPE
+    SYNTAX INTEGER { off(1), on(2), value(3) } MAX-ACCESS read-only STATUS current
+    DESCRIPTION "off / on for a lamp or key, value for anything else." ::= { wbsTallyEntry 6 }
+wbsTallyFrom OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "xtm (a lamp or key on the face) or tap (what the Tap knows)." ::= { wbsTallyEntry 7 }
+wbsTallyChanged OBJECT-TYPE
+    SYNTAX Integer32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "When its value last changed, UTC seconds." ::= { wbsTallyEntry 8 }
+
+-- ---- wbsSourceTable: the MIBs the Tap receives ----
+
+wbsSourceTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF WbsSourceEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "Every SNMP agent added to the Tap, its walk, and whether it is re-transmitted." ::= { wbsSources 1 }
+wbsSourceEntry OBJECT-TYPE
+    SYNTAX WbsSourceEntry MAX-ACCESS not-accessible STATUS current
+    DESCRIPTION "One source." INDEX { wbsSourceIndex } ::= { wbsSourceTable 1 }
+WbsSourceEntry ::= SEQUENCE {
+    wbsSourceIndex Integer32, wbsSourceName DisplayString, wbsSourceLink DisplayString, wbsSourceObjects Gauge32,
+    wbsSourceState DisplayString, wbsSourceRetransmit INTEGER }
+wbsSourceIndex OBJECT-TYPE
+    SYNTAX Integer32 (1..2147483647) MAX-ACCESS read-only STATUS current
+    DESCRIPTION "The source's id (stable: its arc under wbsRetransmit)." ::= { wbsSourceEntry 1 }
+wbsSourceName OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its name." ::= { wbsSourceEntry 2 }
+wbsSourceLink OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its link (snmp://host:port)." ::= { wbsSourceEntry 3 }
+wbsSourceObjects OBJECT-TYPE
+    SYNTAX Gauge32 MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Objects in its last walk." ::= { wbsSourceEntry 4 }
+wbsSourceState OBJECT-TYPE
+    SYNTAX DisplayString MAX-ACCESS read-only STATUS current
+    DESCRIPTION "waiting, walking, ok or error." ::= { wbsSourceEntry 5 }
+wbsSourceRetransmit OBJECT-TYPE
+    SYNTAX INTEGER { true(1), false(2) } MAX-ACCESS read-only STATUS current
+    DESCRIPTION "Its tree is re-transmitted under wbsRetransmit.<wbsSourceIndex>." ::= { wbsSourceEntry 6 }
+
+END
