@@ -226,6 +226,15 @@ fn rewalker() {
 
 // ---- the transmitted tree ----
 
+/// An IS-12 object kind's name from its Debug form ("Monitor(\"…\")" → "monitor"), for kinds this crate does not list.
+fn kind_name(k: &wbs_is12::model::Kind) -> &'static str {
+    let d = format!("{k:?}");
+    match d.split(['(', ' ', '{']).next().unwrap_or("") {
+        "Monitor" => "monitor",
+        _ => "object",
+    }
+}
+
 fn is12_devices() -> Vec<mib::Is12Dev> {
     use wbs_is12::model::{Device, Kind};
     let host = wbs_is12::sdp::host_name();
@@ -253,11 +262,13 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
                 Kind::DeviceManager => ("deviceManager", String::new(), String::new()),
                 Kind::ClassManager => ("classManager", String::new(), String::new()),
                 Kind::Endpoint { path, get, post } => ("endpoint", [(*get, "GET"), (*post, "POST")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>().join(" "), path.clone()),
-                Kind::Monitor(k) => ("monitor", String::new(), k.clone()),
                 Kind::Param(p) => {
                     let v = all.iter().find(|e| e.param.path == p.path).map(|e| e.value.clone()).unwrap_or(Json::Null);
                     ("parameter", match v { Json::Null => String::new(), Json::String(s) => s, v => v.to_string() }, p.path.clone())
                 }
+                // any other kind (IS-12's BCP-008 monitors, kinds to come): its name, nothing more
+                #[allow(unreachable_patterns)]
+                other => (kind_name(other), String::new(), String::new()),
             };
             mib::Is12Obj {
                 oid: o.oid, role: o.role.clone(), class_id: o.class_id.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("."), kind,
