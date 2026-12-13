@@ -18,9 +18,10 @@
 
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the Tap. Why: the Tap runs SNMP and its API. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 /** The poll period, in ms. Why: a walk's progress must move, but the poll must not load the Tap. */
 const POLL_MS = 2000;
 /** The rows read in one page of a tree. Why: a tree can have 100 000 rows; the face reads them as the user scrolls. */
