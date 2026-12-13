@@ -120,8 +120,10 @@ moves it). The file has mode 0600, because it holds the v3 passwords.
 | `web/index.ts` | The face: the SNMP module, the form and one module for each MIB |
 | `web/snmp.css` | The face's styles |
 
-The crate depends on `wbs-is12` and `wbs-is07`. This is a written exception (MIRRORS in the Tap's
-`host/tests/modular.rs`): SNMP mirrors the IS-12 tree and the IS-07 tallies, and adds no state of its own to them.
+SNMP mirrors the IS-12 tree and the IS-07 tallies, and adds no state of its own to them. It reads them from two
+libraries: `wbs-nmos-model` (the Tap's `utils/nmos-model`: the device model and ids that the IS-12 plugin serves) and
+`wbs-tally` (the Tap's `utils/tally`: the one store of tallies that the IS-07 plugin writes). It does not depend on the
+IS-12 or IS-07 plugins (the Tap's `host/tests/modular.rs`: a plugin depends only on libraries).
 
 Where it is mounted:
 

@@ -2,8 +2,9 @@
 //! The inputs of the transmitted tree: each Tap module's NMOS IS-12 device, the IS-07 tallies and the MIBs received.
 //!
 //! Why a separate file: the collection of the Tap's data is one job, apart from the layout of the tree (mib.rs) and
-//! the agent (agent.rs). It is the only file that reads IS-12 and IS-07 (the MIRRORS exception in
-//! host/tests/modular.rs). agent.rs calls `current_tree`; lib.rs re-exports it.
+//! the agent (agent.rs). It is the only file that reads the IS-12 device model (the library wbs-nmos-model) and the
+//! IS-07 tallies (the library wbs-tally): libraries, not the plugins (Ward-Beck-Audio-Tap #19). agent.rs calls
+//! `current_tree`; lib.rs re-exports it.
 
 use crate::mib;
 use crate::store::state;
@@ -13,7 +14,7 @@ use serde_json::Value as Json;
 ///
 /// Why: IS-12 can have kinds that this crate does not list (BCP-008 monitors, kinds to come). The crate must build
 /// against IS-12 before and after such a kind is added.
-fn kind_name(k: &wbs_is12::model::Kind) -> &'static str {
+fn kind_name(k: &wbs_nmos_model::model::Kind) -> &'static str {
     let d = format!("{k:?}");
     match d.split(['(', ' ', '{']).next().unwrap_or("") {
         "Monitor" => "monitor",
@@ -26,8 +27,8 @@ fn kind_name(k: &wbs_is12::model::Kind) -> &'static str {
 /// Why: the user asked for "a mib transmitter that is sending the data tree of the whole IS-12 control protocol". The
 /// devices are built as IS-12 builds them, so that the oids are the same.
 fn is12_devices() -> Vec<mib::Is12Dev> {
-    use wbs_is12::model::{Device, Kind};
-    let host = wbs_is12::sdp::host_name();
+    use wbs_nmos_model::model::{Device, Kind};
+    let host = wbs_sdp::host_name();
     let ver = env!("CARGO_PKG_VERSION");
     // The user labels that IS-12 controllers set (is12.json beside the log).
     let labels: Json = std::fs::read_to_string(std::env::var("WBS_IS12_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("is12.json")))
@@ -42,7 +43,7 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
         }
         let eps = p.endpoints();
         let paths: Vec<(&str, bool, bool)> = eps.iter().map(|e| (e.path.as_str(), e.get, e.post)).collect();
-        let uuid = wbs_is12::server::uuid(&format!("wbs-is12-device:{host}:{name}"));
+        let uuid = wbs_nmos_model::device_id(&host, name);
         let mut dev = Device::new(name, &uuid, &format!("{host}-{name}"), ver, &paths);
         let params: Vec<wbs_plugin::params::Param> = all.iter().filter(|e| e.param.module == name).map(|e| e.param.clone()).collect();
         dev.add_params(&params);
@@ -66,7 +67,7 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
                 label: labels["labels"][name][o.oid.to_string()].as_str().unwrap_or("").to_string(),
             }
         }).collect();
-        out.push(mib::Is12Dev { module: name.to_string(), href: wbs_is12::server::href(name), objs });
+        out.push(mib::Is12Dev { module: name.to_string(), href: wbs_nmos_model::href(name), objs });
     }
     out
 }
@@ -77,7 +78,7 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
 /// gives no work.
 pub fn current_tree() -> mib::Tree {
     let devices = is12_devices();
-    let tallies: Vec<mib::Tally> = wbs_is07::all().into_iter().map(|t| mib::Tally { path: t.path, label: t.label, group: t.group, value: t.value, from: t.from.to_string(), at: t.at }).collect();
+    let tallies: Vec<mib::Tally> = wbs_tally::all().into_iter().map(|t| mib::Tally { path: t.path, label: t.label, group: t.group, value: t.value, from: t.from.to_string(), at: t.at }).collect();
     let sources: Vec<mib::Source> = {
         let st = state();
         st.sources.iter().map(|s| {
@@ -87,7 +88,7 @@ pub fn current_tree() -> mib::Tree {
         }).collect()
     };
     mib::build(&mib::root(), &mib::Inputs {
-        host: wbs_is12::sdp::host_name(), version: env!("CARGO_PKG_VERSION").into(), uptime_ticks: (crate::started().elapsed().as_millis() / 10) as u32,
+        host: wbs_sdp::host_name(), version: env!("CARGO_PKG_VERSION").into(), uptime_ticks: (crate::started().elapsed().as_millis() / 10) as u32,
         devices: &devices, tallies: &tallies, sources: &sources,
     })
 }
