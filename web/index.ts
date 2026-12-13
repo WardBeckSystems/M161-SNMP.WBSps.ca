@@ -1,41 +1,52 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * SNMP, a tab of the Discovery bay (user, 2026-12-12: "a SNMP module … a receiver that runs as a plugin to the tap. it
+ * The face of SNMP: a tab of the Discovery bay.
+ *
+ * Why: the user asked for it (user, 2026-12-12: "a SNMP module … a receiver that runs as a plugin to the tap. it
  * can take a link, and name and password and read all the items in the tree. there should be a click button that
  * enables the re-transmission of the MIB … everytime a mib is added a new module shows up", "a mib transmitter that is
  * sending the data tree of the whole IS-12 control protocol and tally status"). The TAP does the work (GET / POST
- * /api/snmp, this repo's rust/), and only where SNMP was chosen at install.
+ * /api/snmp, this repo's rust/), and only where the user chose SNMP at install. This file draws the modules and sends
+ * the clicks.
  *
- *   SNMP       TRANSMIT: the TAP's agent (UDP 161, v1 / v2c, read only) serving the IS-12 tree, the IS-07 tallies and
- *              the re-transmitted MIBs; TREE shows what it sends; MIB saves WBS-TAP-MIB. Under it: a MIB to add (a
- *              link, a name, a password: no password = v2c with the name as the community, else SNMPv3).
- *   one module per MIB added: its name, link, security, objects; RETRANSMIT (lit while its tree is in the
- *              transmitter), WALK (read it all again), ×; its whole tree below, scrolled, 400 rows at a time.
+ *   SNMP       TRANSMIT: the TAP's agent (UDP 161, v1 / v2c, read only). It serves the IS-12 tree, the IS-07 tallies
+ *              and the re-transmitted MIBs. TREE shows what it sends. MIB saves WBS-TAP-MIB. Below: the form to add a
+ *              MIB (a link, a name, a password: no password = v2c with the name as the community, else SNMPv3).
+ *   one module for each MIB: its name, link, security and objects. RETRANSMIT (lit while its tree is in the
+ *              transmitter), WALK (read it all again), ×. Its whole tree is below, scrolled, 400 rows at a time.
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 
+/** The address of the Tap. Why: the Tap runs SNMP and its API. */
 const DAEMON = 'http://localhost:8467';
+/** The poll period, in ms. Why: a walk's progress must move, but the poll must not load the Tap. */
 const POLL_MS = 2000;
+/** The rows read in one page of a tree. Why: a tree can have 100 000 rows; the face reads them as the user scrolls. */
 const PAGE = 400;
 
+/** Escapes text for HTML. Why: names, links and values come from the network and go into innerHTML. */
 const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
+/** One row of a tree (GET /api/snmp?tree=). */
 interface Row { oid: string; name: string | null; type: string; value: string }
+/** The rows of one tree read so far, the OID of the next page and the walk time (`at`) they came from. */
 interface Tree { rows: Row[]; next: string | null; total: number; at: number; loading: boolean }
 
+/** The view of the SNMP tab. Why: src/views/discovery-view.ts mounts it (rack page "SNMP"). */
 export class SnmpView {
   private d: any = null;
   private online: boolean | null = null;
   private key = '';
-  /** each tree shown (a source's id, or "tap"), its rows read so far */
+  /** Each tree shown (a source's id, or "tap") and its rows read so far. */
   private trees = new Map<string, Tree>();
   private showTap = false;
 
   constructor(private el: HTMLElement) {}
 
+  /** Draws the SNMP module and the form, connects the clicks, the scroll and the API hover, and starts the poll. */
   build(): this {
     this.el.innerHTML = `
       <section class="dv-m498 snmp-tools" data-rack-break="page" data-rack-group="SNMP" aria-label="SNMP">
@@ -60,12 +71,13 @@ export class SnmpView {
     this.el.querySelector('[data-snmp-add]')!.addEventListener('submit', (e) => { e.preventDefault(); this.add(e.target as HTMLFormElement); });
     this.el.addEventListener('scroll', (e) => this.scrolled(e), true);
     registerApiHover((el) => this.apiOf(el));
-    // polled while a module of it shows (the bay is display: contents in the Rack: no box to watch)
+    // Poll while a module of it shows. The bay is display: contents in the Rack, so it has no box to watch.
     const timer = new ShownTimer(POLL_MS, () => this.poll());
     timer.watch(this.el.querySelector('.snmp-tools')!);
     return this;
   }
 
+  /** Reads GET /api/snmp. With no reply, it shows NO TAP. Why: the modules follow the Tap's state. */
   private poll(): void {
     fetch(`${DAEMON}/api/snmp`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
@@ -73,6 +85,7 @@ export class SnmpView {
       .catch(() => { this.online = false; this.d = null; this.render(); });
   }
 
+  /** Sends a POST /api/snmp and draws the reply. Why: each key and the form change the Tap's state. */
   private post(body: unknown): Promise<any> {
     return fetch(`${DAEMON}/api/snmp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json())
@@ -82,6 +95,7 @@ export class SnmpView {
       });
   }
 
+  /** Sends the form as a new MIB and shows the error, if any. Why: the user adds a MIB with a link, a name and a password. */
   private add(f: HTMLFormElement): void {
     const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
     const msg = this.el.querySelector<HTMLElement>('[data-snmp-msg]')!;
@@ -93,7 +107,7 @@ export class SnmpView {
     });
   }
 
-  /** Read a tree's next page (from where it ended), or again from the top. */
+  /** Reads the next page of a tree (from where it ended), or again from the top. Why: a tree is read page by page. */
   private load(id: string, again = false): void {
     const t = this.trees.get(id);
     if (t?.loading || (t && !again && !t.next)) return;
@@ -109,11 +123,13 @@ export class SnmpView {
       .catch(() => { cur.loading = false; });
   }
 
+  /** Reads the next page when a tree is scrolled near its end. Why: the user scrolls to see more of a tree. */
   private scrolled(e: Event): void {
     const box = (e.target as HTMLElement).closest?.<HTMLElement>('[data-snmp-tree]');
     if (box && box.scrollTop + box.clientHeight > box.scrollHeight - 60) this.load(box.dataset.snmpTree!);
   }
 
+  /** Does the click on TRANSMIT, TREE, RETRANSMIT, WALK or ×. Why: the keys of the modules. */
   private click(e: Event): void {
     const t = e.target as HTMLElement;
     const k = t.closest<HTMLElement>('[data-snmp]')?.dataset.snmp;
@@ -128,6 +144,7 @@ export class SnmpView {
     else if (act === 'remove' && confirm(`Forget ${s?.name ?? 'this MIB'}?`)) { this.post({ remove: +src }); this.trees.delete(src); }
   }
 
+  /** Gives the HTML of one tree module. Why: each MIB and the TREE of the transmitter use the same module. */
   private module(id: string, top: string, does: string, head: string, keys: string, live: boolean): string {
     return `<section class="dv-m498 snmp-mib-mod${live ? ' snmp-live' : ''}" data-rack-units="2" style="--rack-units:2" data-snmp-src="${esc(id)}" aria-label="${esc(does)}">
       <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>${esc(top)}</span></div><div class="wbs-mod-does">${esc(does)}</div>
@@ -137,6 +154,7 @@ export class SnmpView {
     </section>`;
   }
 
+  /** Draws the state of the transmitter and the modules, only when their state changed. Why: a redraw resets the scroll. */
   private render(): void {
     const mode = this.el.querySelector<HTMLElement>('[data-snmp-mode]')!;
     const list = this.el.querySelector<HTMLElement>('[data-snmp-list]')!;
@@ -180,7 +198,7 @@ export class SnmpView {
       mods.unshift(this.module('tap', 'SNMP', 'TRANSMITTED', `<div class="snmp-sub">${esc(tx.root)} · IS-12 · IS-07 · MIB-II</div>`, '', !!tx.serving));
     }
     list.innerHTML = mods.join('');
-    // each tree: read when first shown or after a walk, else painted again from what was read
+    // Read each tree when it shows for the first time or after a walk. Else, draw it again from the rows read.
     for (const s of sources) {
       const id = String(s.id), t = this.trees.get(id);
       if (s.state === 'ok' && (!t || t.at !== s.at)) { this.load(id, true); this.trees.get(id)!.at = s.at; }
@@ -189,7 +207,10 @@ export class SnmpView {
     if (this.showTap) this.paintTree('tap');
   }
 
-  /** A tree's rows on its card; `state` the walk's (a failed one has nothing to show, one under way says so). */
+  /**
+   * Draws the rows of a tree on its module. `state` is the state of the walk: a failed walk shows "Nothing read", a
+   * walk under way shows "Walking…". Why: the user sees the whole tree, and the scroll position stays.
+   */
   private paintTree(id: string, state = 'ok'): void {
     const box = this.el.querySelector<HTMLElement>(`[data-snmp-tree="${CSS.escape(id)}"]`);
     const t = this.trees.get(id);
@@ -202,7 +223,7 @@ export class SnmpView {
     box.scrollTop = top;
   }
 
-  /** What a control here is on the TAP, for the card a resting pointer opens. */
+  /** Gives the API of a control, for the card that a resting pointer opens. Why: the API hover shows the POST of each key. */
   private apiOf(el: Element): ApiTarget | null {
     if (!this.el.contains(el)) return null;
     const h = el as HTMLElement, d = h.dataset;

@@ -1,61 +1,137 @@
-# SNMP · WBSps.ca
+# SNMP.WBSps.ca: SNMP receivers and transmitter
 
-The Ward-Beck Audio Tap's **SNMP**, as a module: its face (`web/`, a tab of the XTM Discovery bay) and its Tap plugin (`rust/`, crate `wbs-snmp`), together. It is an **install option**: the Tap runs it only where it was chosen.
+SNMP.WBSps.ca holds the **SNMP** module of the Ward-Beck Audio Tap: its face (`web/`) and its Tap plugin (`rust/`,
+crate `wbs-snmp`). It is an **install option**: the Tap runs it only where the user chose it.
 
-Started from [LikeDotAudio/APK.plugin.protocol.SNMP](https://github.com/LikeDotAudio/APK.plugin.protocol.SNMP) (its OID grammar).
+- The XTM shows it as the **SNMP** tab of the Discovery bay.
+- The Ward-Beck Audio Tap runs it (`/api/snmp`, crate `wbs-snmp`).
+- The user asked for it (user, 2026-12-12: "I would like a SNMP module … a receiver that runs as a plugin to the tap.
+  it can take a link, and name and password and read all the items in the tree. there should be a click button that
+  enables the re-transmission of the MIB … everytime a mib is added a new module shows up", "a mib transmitter that is
+  sending the data tree of the whole IS-12 control protocol and tally status", "this SNMP module should be an
+  installation option").
+- It started from [LikeDotAudio/APK.plugin.protocol.SNMP](https://github.com/LikeDotAudio/APK.plugin.protocol.SNMP)
+  (its OID grammar).
 
-## Receivers: any agent's whole MIB
+## Receivers: the whole MIB of an agent
 
 - Add a MIB with a **link** (`snmp://host:161`, `host:port`, `host`), a **name** and a **password**:
-  - no password: SNMPv2c, the name as the community (`public` when empty), walked with GETBULK; an agent that does not answer v2c is asked in v1 (GETNEXT).
-  - a password (8 characters or more): SNMPv3, the name as the user. The engine is discovered, then SHA + AES-128, MD5 + AES-128, SHA, MD5 are tried in that order; the first the agent takes is kept. The same password is used for authentication and privacy.
-- Each MIB is walked whole (everything under `1.3.6.1`, up to 100 000 objects or 3 minutes) and becomes **a module of its own** in the XTM, named after the agent's `sysName`. The module shows its link, the security it settled on, its object count and the whole tree (MIB-II names where known), 400 rows at a time.
-- **RETRANSMIT** (a latching key, lit while on) puts that MIB's tree into the transmitter, under `wbsRetransmit.<id>` followed by the agent's own OIDs. A re-transmitted MIB is walked again every 5 minutes. **WALK** reads it all again.
-- Bad credentials say why: `wrong password (digest)`, `unknown user name`, `the agent refuses this security level`.
+  - No password: SNMPv2c, with the name as the community (`public` when it is empty), walked with GETBULK. When an
+    agent does not answer v2c, the receiver asks in v1 (GETNEXT).
+  - A password (8 characters or more): SNMPv3, with the name as the user. The receiver discovers the engine. Then it
+    tries SHA + AES-128, MD5 + AES-128, SHA, MD5, in that order, and keeps the first that the agent accepts. The same
+    password is used for the authentication and the privacy.
+- The receiver walks the whole MIB (all under `1.3.6.1`, max. 100 000 objects or 3 min). Each MIB becomes **a module
+  of its own** in the XTM, named after the agent's `sysName`.
+- A bad login tells why: `wrong password (digest)`, `unknown user name`, `the agent refuses this security level`.
 
 ## Transmitter: the Tap's tree
 
-An agent on **UDP 161** (`WBS_SNMP_PORT`; it falls back to 1161 when 161 is refused. The Linux installer's `setcap cap_net_bind_service` gives it 161). It is read only, v1 and v2c, with its community (`public` by default). It answers GET, GETNEXT and GETBULK; SET answers notWritable. It serves:
+The transmitter is an agent on **UDP 161** (`WBS_SNMP_PORT`). When 161 is refused, it uses 1161 (the Linux
+installer's `setcap cap_net_bind_service` gives it 161). It is read only, v1 and v2c, with its community (`public` by
+default). It answers GET, GETNEXT and GETBULK. SET gets notWritable. It serves:
 
 | OID | What |
 |---|---|
 | `1.3.6.1.2.1.1` | MIB-II system: sysDescr, sysObjectID, sysUpTime, sysName … |
 | `wbsTap.1` | wbsTapInfo: host, version, uptime, counts |
-| `wbsTap.2.1` | wbsIs12DeviceTable: every Tap module as its NMOS IS-12 device (module, control URL, objects) |
-| `wbsTap.3.1` | wbsIs12ObjectTable: **the whole IS-12 control tree**, indexed by device and IS-12 oid: role, class id, kind (block / manager / endpoint / parameter), description, owner, value, path, user label |
-| `wbsTap.4.1` | wbsTallyTable: **every NMOS IS-07 tally**: path, label, group, value, state (off 1 / on 2 / value 3), from, changed |
-| `wbsTap.5.1` | wbsSourceTable: the MIBs received, their state and whether they are re-transmitted |
-| `wbsTap.6.<id>.…` | wbsRetransmit: each re-transmitted MIB, its own OIDs whole after its id |
+| `wbsTap.2.1` | wbsIs12DeviceTable: each Tap module as its NMOS IS-12 device (module, control URL, objects) |
+| `wbsTap.3.1` | wbsIs12ObjectTable: **the whole IS-12 control tree**, indexed by device and IS-12 oid: role, class id, kind (block / manager / endpoint / parameter / monitor), description, owner, value, path, user label |
+| `wbsTap.4.1` | wbsTallyTable: **each NMOS IS-07 tally**: path, label, group, value, state (off 1 / on 2 / value 3), from, changed |
+| `wbsTap.5.1` | wbsSourceTable: the MIBs received, their state, and if they are re-transmitted |
+| `wbsTap.6.<id>.…` | wbsRetransmit: each re-transmitted MIB, with its own OIDs after its id |
 
-`wbsTap` is `1.3.6.1.4.1.32473.1`. 32473 is IANA's enterprise number for documentation (RFC 5612), used until Ward-Beck has its own. `WBS_SNMP_ROOT` moves it. The MIB module is [`rust/WBS-TAP-MIB.txt`](rust/WBS-TAP-MIB.txt), also at `GET /api/snmp/mib` and behind the face's **MIB** key.
+`wbsTap` is `1.3.6.1.4.1.32473.1`. 32473 is IANA's enterprise number for documentation (RFC 5612). The Tap uses it
+until Ward-Beck has its own number. `WBS_SNMP_ROOT` moves it. The MIB module is
+[`rust/WBS-TAP-MIB.txt`](rust/WBS-TAP-MIB.txt). It is also at `GET /api/snmp/mib` and behind the face's **MIB** key.
 
-The tree is built when someone asks for it, at most once every 2 seconds. When nobody asks, it does no work.
+The agent builds the tree when someone asks for it, max. once in 2 s. When nobody asks, it does no work.
+
+## Controls
+
+The SNMP module (the agent):
+
+| Control | What it does |
+|---|---|
+| TRANSMIT | Turns the agent on and off (lit while on) |
+| TREE | Shows the tree that the agent sends, as a module (TRANSMITTED) |
+| MIB | Saves WBS-TAP-MIB.txt |
+| The screen | `UDP <port> · <community>`, or `OFF`, `PROFILE: NOT SERVED`, `PORT TAKEN`, `NO TAP`, `NOT INSTALLED` |
+| The form | Link, name, password and **Add**: adds a MIB |
+
+One module for each MIB:
+
+| Control | What it does |
+|---|---|
+| The head | The link, the security (v2c, v1, v3 SHA+AES …), the user and the state (`WALKING · n`, `n OBJECTS`, `ERROR`, `WAITING`) |
+| RETRANSMIT | A latching key, lit while on: puts the MIB's tree into the transmitter under `wbsRetransmit.<id>`. A re-transmitted MIB is walked again each 5 min. |
+| WALK | Reads the whole MIB again |
+| × | Forgets the MIB (after a confirmation) |
+| The tree | The whole tree (MIB-II names where known), 400 rows at a time while you scroll |
 
 ## Install option
 
 - `tap.json` `"snmp": true` turns it on. `WBS_SNMP=1` / `0` overrides it.
-- Linux / macOS: `install.sh --snmp` / `--no-snmp`. Windows: `install.ps1 -Snmp` / `-NoSnmp`. A new install asks; an upgrade keeps the choice.
-- Not installed: nothing starts, nothing listens. `/api/snmp` answers `{"installed": false}` and the XTM tab says NOT INSTALLED.
-- The install profile still applies: a profile that serves nothing (listen, local) does not answer on the agent.
+- Linux / macOS: `install.sh --snmp` / `--no-snmp`. Windows: `install.ps1 -Snmp` / `-NoSnmp`. A new install asks. An
+  upgrade keeps the choice.
+- Not installed: nothing starts, and nothing listens. `/api/snmp` answers `{"installed": false}`, and the XTM tab
+  shows NOT INSTALLED.
+- The install profile still applies: with a profile that serves nothing (listen, local), the agent does not answer.
 
-## API (on the Tap, `localhost:8467`)
+## API
 
-    GET  /api/snmp                       {installed, transmit, sources, events}
-    GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]   a walked tree's rows (tap: what the transmitter sends)
-    GET  /api/snmp/mib                   WBS-TAP-MIB (text)
-    POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
-                    | {"retransmit": {id, on}} | {"transmit": bool} | {"community": text}
+On the Tap, `localhost:8467`:
 
-Saved in `snmp.json` beside the Tap's log (mode 0600: it holds the v3 passwords).
+```
+GET  /api/snmp                                         {installed, transmit, sources, events}
+GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]    the rows of a walked tree (tap: what the transmitter sends)
+GET  /api/snmp/mib                                     WBS-TAP-MIB (text)
+POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
+                | {"retransmit": {id, on}} | {"transmit": bool} | {"community": text}
+```
 
-## Checked
+| Field | Contents |
+|---|---|
+| `transmit` | `on`, `serving`, `port`, `community`, `root`, `versions`, `requests`, `refused`, `announce` |
+| `sources[]` | `id`, `name`, `link`, `user`, `has_password`, `retransmit`, `state`, `error`, `security`, `objects`, `progress`, `at`, `arc` |
+| `events[]` | `t`, `msg` (max. 100) |
+| `?tree=` reply | `tree`, `name`, `total`, `rows[]` (`oid`, `name`, `type`, `value`), `next` (the `from` of the next page, or null) |
 
-- `cargo test -p wbs-snmp`: BER, OIDs and their order, PDUs, the v3 message layout, RFC 3414's key vectors (`maplesyrup`), AES round trip, the tree layout, the agent's GET / GETNEXT / GETBULK / SET.
-- Against net-snmp 5.9 `snmpd` (2026-12-12): v2c, v3 SHA+AES and v3 MD5 each walked the whole agent (29 090 objects in about 0.5 s). A wrong password and an unknown user were reported as such. `snmpwalk -v2c` over the Tap's transmitter read 102 098 varbinds (45 IS-12 devices, 5 550 IS-12 objects, 5 220 tallies). `snmpget -v1` answered, a wrong community got no answer, and a re-transmitted MIB's `sysName` was read back under `wbsTap.6.2`. net-snmp loads `WBS-TAP-MIB` and names what the Tap sends (`WBS-TAP-MIB::wbsTallyState.1 = INTEGER: on(2)`). Each MIB module took the agent's sysName (`BENCH-AGENT`).
+The reply to a `POST` is the `GET` reply. The Tap keeps the settings in `snmp.json` beside its log (`WBS_SNMP_FILE`
+moves it). The file has mode 0600, because it holds the v3 passwords.
 
-## Where it is mounted
+## Files
 
-- Tap: `modules/SNMP.WBSps.ca` (`rust/` is a workspace member; the host plugs `wbs_snmp::plug()`).
-- XTM: `SNMP.WBSps.ca/`. `SnmpView` mounts in `src/views/discovery-view.ts` (rack page "SNMP"); `web/snmp.css` is imported in `css/xtm.css`.
+| File | Job |
+|---|---|
+| `rust/src/lib.rs` | The install switch, `GET`/`POST /api/snmp`, the devices list and the start |
+| `rust/src/store.rs` | The shared state, `snmp.json` and the events |
+| `rust/src/receive.rs` | The walk threads: each MIB, and the re-walk of the re-transmitted MIBs |
+| `rust/src/client.rs` | The SNMP session to one agent (v1, v2c, v3) and the walk of its tree |
+| `rust/src/tap_tree.rs` | The IS-12 devices, the IS-07 tallies and the MIBs, collected for the transmitted tree |
+| `rust/src/mib.rs` | The layout of the transmitted tree (WBS-TAP-MIB) and the names of known OIDs |
+| `rust/src/agent.rs` | The agent on UDP: GET, GETNEXT, GETBULK, SET |
+| `rust/src/pdu.rs` | The SNMP messages: the PDU, the v1 / v2c message and the v3 message |
+| `rust/src/ber.rs` | BER: the OID and the values |
+| `rust/src/usm.rs` | SNMPv3 security: the keys, the HMAC-96 digest and AES-128 |
+| `rust/src/plugin.rs` | The plugin for the Tap host: the routes, the devices and the start |
+| `rust/build.rs` | Writes the plugin's endpoint catalogue |
+| `rust/WBS-TAP-MIB.txt` | The MIB module of the transmitter |
+| `web/index.ts` | The face: the SNMP module, the form and one module for each MIB |
+| `web/snmp.css` | The face's styles |
 
-© 2016 Tony Kuzub. Ward-Beck Systems is a trademark. See LICENSE.
+The crate depends on `wbs-is12` and `wbs-is07`. This is a written exception (MIRRORS in the Tap's
+`host/tests/modular.rs`): SNMP mirrors the IS-12 tree and the IS-07 tallies, and adds no state of its own to them.
+
+Where it is mounted:
+
+- Tap: `modules/SNMP.WBSps.ca` (`rust/` is a workspace member; the host calls `wbs_snmp::plug()`).
+- XTM: `SNMP.WBSps.ca/`. `SnmpView` mounts in `src/views/discovery-view.ts` (rack page "SNMP"). `css/xtm.css` imports
+  `web/snmp.css`.
+
+Test procedure: [TEST.md](TEST.md).
+
+## Licence
+
+Licensed under the Apache License 2.0 (see LICENSE and NOTICE). © 2016 Tony Kuzub, contributor and maintainer.
+Ward-Beck Systems is a trademark.

@@ -1,9 +1,13 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! SNMP messages: the PDU (RFC 3416), the community message of v1 / v2c (RFC 1157, 1901) and the v3 message with its
 //! user-based security (RFC 3412, 3414; usm.rs does the keys, the digest and the privacy).
+//!
+//! Why a separate file: the layout of the messages is one job, between BER (ber.rs) and the session (client.rs) and
+//! the agent (agent.rs). Both of those files use it.
 
 use crate::ber::{self, Oid, Reader, Value, T_INT, T_OCTETS, T_OID, T_SEQ};
 
+// The PDU tags (RFC 3416).
 pub const GET: u8 = 0xa0;
 pub const GETNEXT: u8 = 0xa1;
 pub const RESPONSE: u8 = 0xa2;
@@ -11,28 +15,33 @@ pub const SET: u8 = 0xa3;
 pub const GETBULK: u8 = 0xa5;
 pub const REPORT: u8 = 0xa8;
 
-/// error-status values (RFC 3416)
+// The error-status values (RFC 3416).
 pub const NO_ERROR: i64 = 0;
 pub const TOO_BIG: i64 = 1;
 pub const NO_SUCH_NAME: i64 = 2;
 pub const GEN_ERR: i64 = 5;
 pub const NOT_WRITABLE: i64 = 17;
 
+/// One PDU: its tag, its request id, two numbers and the varbinds.
+///
+/// Why: each SNMP request and response is one PDU.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pdu {
     pub tag: u8,
     pub id: i32,
-    /// error-status (GETBULK: non-repeaters)
+    /// The error-status (GETBULK: non-repeaters).
     pub a: i64,
-    /// error-index (GETBULK: max-repetitions)
+    /// The error-index (GETBULK: max-repetitions).
     pub b: i64,
     pub binds: Vec<(Oid, Value)>,
 }
 
 impl Pdu {
+    /// Gives a PDU with both numbers 0. Why: most requests need no other numbers.
     pub fn new(tag: u8, id: i32, binds: Vec<(Oid, Value)>) -> Pdu {
         Pdu { tag, id, a: 0, b: 0, binds }
     }
+    /// Writes the PDU as BER. Why: each message carries one PDU.
     pub fn encode(&self) -> Vec<u8> {
         let mut vb = Vec::new();
         for (o, v) in &self.binds {
@@ -50,6 +59,7 @@ impl Pdu {
         ber::tlv(self.tag, &body, &mut out);
         out
     }
+    /// Reads a PDU from its tag and contents. Why: each message carries one PDU. Errors: a field that is not correct.
     pub fn decode(tag: u8, body: &[u8]) -> Result<Pdu, String> {
         let mut r = Reader::new(body);
         let id = r.int()? as i32;
@@ -67,7 +77,7 @@ impl Pdu {
     }
 }
 
-/// A v1 (0) / v2c (1) message: version, community, PDU.
+/// Writes a v1 (0) / v2c (1) message: version, community, PDU. Why: the receivers and the agent send it.
 pub fn community_encode(version: i64, community: &[u8], pdu: &Pdu) -> Vec<u8> {
     let mut body = Vec::new();
     ber::tlv(T_INT, &ber::int_bytes(version), &mut body);
@@ -78,12 +88,13 @@ pub fn community_encode(version: i64, community: &[u8], pdu: &Pdu) -> Vec<u8> {
     out
 }
 
-/// The message's version (0 v1, 1 v2c, 3 v3).
+/// Gives the version of a message (0 v1, 1 v2c, 3 v3). Why: a reader can find the form of a message.
 pub fn version_of(msg: &[u8]) -> Result<i64, String> {
     let mut r = Reader::new(Reader::new(msg).expect(T_SEQ)?);
     r.int()
 }
 
+/// Reads a v1 / v2c message: (version, community, PDU). Why: the agent reads requests and the receivers read replies.
 pub fn community_decode(msg: &[u8]) -> Result<(i64, Vec<u8>, Pdu), String> {
     let mut r = Reader::new(Reader::new(msg).expect(T_SEQ)?);
     let v = r.int()?;
@@ -94,11 +105,12 @@ pub fn community_decode(msg: &[u8]) -> Result<(i64, Vec<u8>, Pdu), String> {
 
 // ---- v3 ----
 
+// The msgFlags bits (RFC 3412).
 pub const FLAG_AUTH: u8 = 1;
 pub const FLAG_PRIV: u8 = 2;
 pub const FLAG_REPORTABLE: u8 = 4;
 
-/// UsmSecurityParameters (RFC 3414 §2.4)
+/// The UsmSecurityParameters (RFC 3414 §2.4). Why: each v3 message carries them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usm {
     pub engine_id: Vec<u8>,
@@ -110,7 +122,7 @@ pub struct Usm {
 }
 
 impl Usm {
-    /// its BER, and where the auth parameters' contents start in it
+    /// Gives its BER, and where the contents of the auth parameters start in it. Why: the digest goes there.
     fn encode(&self) -> (Vec<u8>, usize) {
         let mut body = Vec::new();
         ber::tlv(T_OCTETS, &self.engine_id, &mut body);
@@ -119,7 +131,7 @@ impl Usm {
         ber::tlv(T_OCTETS, &self.user, &mut body);
         let auth_tlv_at = body.len();
         ber::tlv(T_OCTETS, &self.auth, &mut body);
-        let auth_in_body = auth_tlv_at + 2; // tag, one length octet (12 or 0 bytes)
+        let auth_in_body = auth_tlv_at + 2; // The tag and one length octet (12 or 0 bytes).
         ber::tlv(T_OCTETS, &self.privp, &mut body);
         let mut out = Vec::new();
         ber::tlv(T_SEQ, &body, &mut out);
@@ -128,18 +140,19 @@ impl Usm {
     }
 }
 
-/// A v3 message laid out: its bytes and where the 12 auth octets are (to sign after).
+/// A v3 message laid out: its bytes and where the 12 auth octets are. Why: usm.rs signs it after the layout.
 pub struct V3Out {
     pub bytes: Vec<u8>,
     pub auth_at: Option<usize>,
 }
 
-/// msgData: a plaintext ScopedPDU, or the encrypted one (an OCTET STRING)
+/// The msgData: a plaintext ScopedPDU, or the encrypted ScopedPDU (an OCTET STRING). Why: privacy changes the form.
 pub enum Data<'a> {
     Plain(&'a [u8]),
     Encrypted(&'a [u8]),
 }
 
+/// Writes a ScopedPDU: the context engine, an empty context name and the PDU. Why: v3 sends each PDU in it.
 pub fn scoped_pdu(context_engine: &[u8], pdu: &Pdu) -> Vec<u8> {
     let mut body = Vec::new();
     ber::tlv(T_OCTETS, context_engine, &mut body);
@@ -150,6 +163,7 @@ pub fn scoped_pdu(context_engine: &[u8], pdu: &Pdu) -> Vec<u8> {
     out
 }
 
+/// Writes a v3 message with the USM parameters and the data. Why: each v3 request; the reply size is max. 65507.
 pub fn v3_encode(msg_id: i32, flags: u8, usm: &Usm, data: Data) -> V3Out {
     let mut global = Vec::new();
     ber::tlv(T_INT, &ber::int_bytes(msg_id as i64), &mut global);
@@ -175,6 +189,8 @@ pub fn v3_encode(msg_id: i32, flags: u8, usm: &Usm, data: Data) -> V3Out {
 }
 
 /// A v3 message read: its id, flags, USM parameters (and where its auth octets are), and msgData.
+///
+/// Why: client.rs checks the digest and decrypts the data from it.
 pub struct V3In<'a> {
     pub msg_id: i32,
     pub flags: u8,
@@ -183,6 +199,7 @@ pub struct V3In<'a> {
     pub data: Data<'a>,
 }
 
+/// Reads a v3 message. Why: each v3 reply. Errors: not v3, not the USM, or a field that is not correct.
 pub fn v3_decode(msg: &[u8]) -> Result<V3In<'_>, String> {
     let mut outer = Reader::new(msg);
     let (_, body, _) = outer.tlv()?;
@@ -216,7 +233,7 @@ pub fn v3_decode(msg: &[u8]) -> Result<V3In<'_>, String> {
     Ok(V3In { msg_id, flags, usm: Usm { engine_id, boots, time, user, auth: auth.to_vec(), privp }, auth_at, data })
 }
 
-/// A ScopedPDU's PDU (the plaintext, or the decrypted bytes).
+/// Reads a ScopedPDU (the plaintext, or the decrypted bytes): (context engine, PDU). Why: each v3 reply carries one.
 pub fn scoped_decode(b: &[u8]) -> Result<(Vec<u8>, Pdu), String> {
     let mut r = Reader::new(Reader::new(b).expect(T_SEQ)?);
     let engine = r.expect(T_OCTETS)?.to_vec();
@@ -229,6 +246,7 @@ pub fn scoped_decode(b: &[u8]) -> Result<(Vec<u8>, Pdu), String> {
 mod tests {
     use super::*;
 
+    /// Checks a v2c message round trip.
     #[test]
     fn community_round_trip() {
         let p = Pdu::new(GETNEXT, 77, vec![("1.3.6.1.2.1.1".parse().unwrap(), Value::Null)]);
@@ -238,6 +256,7 @@ mod tests {
         assert_eq!((v, c.as_slice(), q), (1, &b"public"[..], p));
     }
 
+    /// Checks that the v3 layout finds the auth octets, and that the message reads back.
     #[test]
     fn v3_auth_octets_found() {
         let usm = Usm { engine_id: vec![0x80, 0, 0, 1], boots: 3, time: 1234, user: b"op".to_vec(), auth: vec![0; 12], privp: vec![] };

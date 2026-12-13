@@ -1,24 +1,31 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! BER (X.690) for SNMP: the OID (arcs, text, contents octets, SNMP arc order) and the values a varbind carries.
+//! BER (X.690) for SNMP: the OID (arcs, text, contents octets, SNMP arc order) and the values that a varbind carries.
 //! The OID grammar follows LikeDotAudio/APK.plugin.protocol.SNMP (`oid.rs`), the starting point of this module.
+//!
+//! Why a separate file: the basic encoding is one job, below the messages (pdu.rs). Each other file of the crate uses
+//! `Oid` and `Value`.
 
 use std::cmp::Ordering;
 use std::fmt;
 
-/// An OBJECT IDENTIFIER: its arcs. Ordered as SNMP orders them (arc by arc, .9 before .10, a prefix first).
+/// An OBJECT IDENTIFIER: its arcs. The order is the SNMP order (arc by arc, .9 before .10, a prefix first).
+///
+/// Why: GETNEXT and the tree (a BTreeMap) need the SNMP order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Oid(pub Vec<u32>);
 
 impl Oid {
+    /// True when `p` is a prefix of this OID. Why: a walk stops when an OID leaves the root.
     pub fn starts_with(&self, p: &Oid) -> bool {
         self.0.starts_with(&p.0)
     }
+    /// Gives this OID with `arcs` added. Why: the tree builds each OID under the root.
     pub fn child(&self, arcs: &[u32]) -> Oid {
         let mut v = self.0.clone();
         v.extend_from_slice(arcs);
         Oid(v)
     }
-    /// X.690 §8.19 contents octets (the first two arcs in one subidentifier)
+    /// Gives the X.690 §8.19 contents octets (the first two arcs in one subidentifier). Why: each varbind sends its OID so.
     pub fn to_ber(&self) -> Vec<u8> {
         let a = &self.0;
         let mut out = Vec::new();
@@ -33,6 +40,7 @@ impl Oid {
         }
         out
     }
+    /// Reads the contents octets of an OID. Why: each reply carries OIDs. Errors: a subidentifier too large, or cut.
     pub fn from_ber(b: &[u8]) -> Result<Oid, String> {
         let mut subs = Vec::new();
         let mut cur: u64 = 0;
@@ -61,6 +69,7 @@ impl Oid {
     }
 }
 
+/// Writes `v` in base 128, the high bit set on each octet but the last. Why: X.690 subidentifiers use this form.
 fn base128(mut v: u64, out: &mut Vec<u8>) {
     let mut tmp = [0u8; 10];
     let mut n = 0;
@@ -77,25 +86,29 @@ fn base128(mut v: u64, out: &mut Vec<u8>) {
     }
 }
 
+/// Arc by arc. Why: this is the SNMP order.
 impl Ord for Oid {
     fn cmp(&self, o: &Self) -> Ordering {
         self.0.cmp(&o.0)
     }
 }
+/// The same as `Ord`. Why: Rust needs both.
 impl PartialOrd for Oid {
     fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
         Some(self.cmp(o))
     }
 }
+/// The arcs with dots ("1.3.6.1"). Why: the API and the log show OIDs so.
 impl fmt::Display for Oid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s: Vec<String> = self.0.iter().map(|a| a.to_string()).collect();
         f.write_str(&s.join("."))
     }
 }
+/// Reads an OID from text. Why: the API (`from=`), WBS_SNMP_ROOT and the tests give OIDs as text.
 impl std::str::FromStr for Oid {
     type Err = String;
-    /// "1.3.6.1", ".1.3.6.1" (a leading or trailing dot is fine); "" or "." is the root
+    /// Reads "1.3.6.1" or ".1.3.6.1" (a dot at the start or at the end is permitted). "" or "." is the root.
     fn from_str(s: &str) -> Result<Oid, String> {
         let t = s.trim().trim_matches('.');
         if t.is_empty() {
@@ -107,6 +120,7 @@ impl std::str::FromStr for Oid {
 
 // ---- values ----
 
+// The BER tags of the SNMP value types (RFC 2578, RFC 3416).
 pub const T_INT: u8 = 0x02;
 pub const T_OCTETS: u8 = 0x04;
 pub const T_NULL: u8 = 0x05;
@@ -122,7 +136,7 @@ pub const T_NOSUCHOBJECT: u8 = 0x80;
 pub const T_NOSUCHINSTANCE: u8 = 0x81;
 pub const T_ENDOFMIB: u8 = 0x82;
 
-/// A varbind's value.
+/// The value of a varbind. Why: the receivers read these values and the agent sends them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Int(i64),
@@ -141,10 +155,11 @@ pub enum Value {
 }
 
 impl Value {
+    /// Gives an OCTET STRING of the text. Why: most values of the tree are text.
     pub fn text(s: impl AsRef<str>) -> Value {
         Value::Str(s.as_ref().as_bytes().to_vec())
     }
-    /// its type's name, as a MIB writes it
+    /// Gives the name of the type, as a MIB writes it. Why: the face shows the type of each row.
     pub fn kind(&self) -> &'static str {
         match self {
             Value::Int(_) => "INTEGER",
@@ -162,7 +177,9 @@ impl Value {
             Value::EndOfMib => "endOfMibView",
         }
     }
-    /// what a person reads: text as text (hex when it is not printable), ticks as d h:m:s
+    /// Gives the value as a person reads it: text as text (hex when it is not printable), ticks as d hh:mm:ss.
+    ///
+    /// Why: the face shows each row so, and the walk reads sysName with it.
     pub fn show(&self) -> String {
         match self {
             Value::Int(v) => v.to_string(),
@@ -184,10 +201,11 @@ impl Value {
             v => v.kind().to_string(),
         }
     }
-    /// an exception (noSuchObject …), not a value
+    /// True for an exception (noSuchObject …), not a value. Why: the tree does not re-transmit exceptions.
     pub fn is_exception(&self) -> bool {
         matches!(self, Value::NoSuchObject | Value::NoSuchInstance | Value::EndOfMib)
     }
+    /// Writes the value as a TLV. Why: each varbind of a message carries one.
     pub fn encode(&self, out: &mut Vec<u8>) {
         match self {
             Value::Int(v) => tlv(T_INT, &int_bytes(*v), out),
@@ -205,6 +223,7 @@ impl Value {
             Value::EndOfMib => tlv(T_ENDOFMIB, &[], out),
         }
     }
+    /// Reads a value from its tag and contents. Why: each reply carries values. Errors: an unknown tag or a bad length.
     pub fn decode(tag: u8, b: &[u8]) -> Result<Value, String> {
         Ok(match tag {
             T_INT => Value::Int(int_of(b)?),
@@ -227,6 +246,7 @@ impl Value {
 
 // ---- TLV ----
 
+/// Writes a BER length (short form below 128, else long form). Why: each TLV needs its length.
 pub fn len_bytes(n: usize, out: &mut Vec<u8>) {
     if n < 0x80 {
         out.push(n as u8);
@@ -238,12 +258,14 @@ pub fn len_bytes(n: usize, out: &mut Vec<u8>) {
     }
 }
 
+/// Writes a tag, the length and the body. Why: each part of a message is a TLV.
 pub fn tlv(tag: u8, body: &[u8], out: &mut Vec<u8>) {
     out.push(tag);
     len_bytes(body.len(), out);
     out.extend_from_slice(body);
 }
 
+/// Gives the shortest two's-complement octets of `v`. Why: BER INTEGERs use the fewest octets.
 pub fn int_bytes(v: i64) -> Vec<u8> {
     let b = v.to_be_bytes();
     let mut i = 0;
@@ -253,6 +275,7 @@ pub fn int_bytes(v: i64) -> Vec<u8> {
     b[i..].to_vec()
 }
 
+/// Gives the shortest octets of an unsigned value, with a 0 first when the high bit is set. Why: counters are unsigned.
 fn uint_bytes(v: u64) -> Vec<u8> {
     let b = v.to_be_bytes();
     let skip = b.iter().take_while(|x| **x == 0).count().min(7);
@@ -264,6 +287,7 @@ fn uint_bytes(v: u64) -> Vec<u8> {
     out
 }
 
+/// Reads a BER INTEGER (1 … 8 octets). Why: ids, versions and error values are INTEGERs.
 pub fn int_of(b: &[u8]) -> Result<i64, String> {
     if b.is_empty() || b.len() > 8 {
         return Err("INTEGER of a bad length".into());
@@ -275,6 +299,7 @@ pub fn int_of(b: &[u8]) -> Result<i64, String> {
     Ok(v)
 }
 
+/// Reads an unsigned value (max. 8 octets, after a 0 first). Why: Counter32, Gauge32, TimeTicks and Counter64.
 fn uint_of(b: &[u8]) -> Result<u64, String> {
     let b = if b.len() == 9 && b[0] == 0 { &b[1..] } else { b };
     if b.len() > 8 {
@@ -283,20 +308,24 @@ fn uint_of(b: &[u8]) -> Result<u64, String> {
     Ok(b.iter().fold(0u64, |v, &x| (v << 8) | x as u64))
 }
 
-/// A reader over BER: one TLV at a time.
+/// A reader over BER: one TLV at a time. Why: pdu.rs reads each message with it.
 pub struct Reader<'a> {
     pub b: &'a [u8],
     pub at: usize,
 }
 
 impl<'a> Reader<'a> {
+    /// Gives a reader at the start of `b`. Why: each nested SEQUENCE gets its own reader.
     pub fn new(b: &'a [u8]) -> Self {
         Reader { b, at: 0 }
     }
+    /// True at the end of the buffer. Why: the varbind list ends there.
     pub fn done(&self) -> bool {
         self.at >= self.b.len()
     }
-    /// (tag, contents, the whole TLV's span in the buffer)
+    /// Reads the next TLV: (tag, contents, the span of the whole TLV in the buffer).
+    ///
+    /// Why: v3 needs the span to find the auth octets. Errors: the buffer ends too soon, or the length form is long.
     pub fn tlv(&mut self) -> Result<(u8, &'a [u8], std::ops::Range<usize>), String> {
         let start = self.at;
         let b = self.b;
@@ -319,6 +348,7 @@ impl<'a> Reader<'a> {
         self.at += len;
         Ok((tag, body, start..self.at))
     }
+    /// Reads the next TLV and checks its tag. Why: most fields of a message have a fixed tag.
     pub fn expect(&mut self, tag: u8) -> Result<&'a [u8], String> {
         let (t, body, _) = self.tlv()?;
         if t != tag {
@@ -326,6 +356,7 @@ impl<'a> Reader<'a> {
         }
         Ok(body)
     }
+    /// Reads the next INTEGER. Why: ids, versions and error values.
     pub fn int(&mut self) -> Result<i64, String> {
         int_of(self.expect(T_INT)?)
     }
@@ -335,6 +366,7 @@ impl<'a> Reader<'a> {
 mod tests {
     use super::*;
 
+    /// Checks the OID text and BER round trip, also with large arcs.
     #[test]
     fn oid_round_trip() {
         let o: Oid = ".1.3.6.1.4.1.32473.1.2".parse().unwrap();
@@ -345,6 +377,7 @@ mod tests {
         assert_eq!(Oid::from_ber(&big.to_ber()).unwrap(), big);
     }
 
+    /// Checks the SNMP order (.9 before .10, a prefix first).
     #[test]
     fn oid_order() {
         let mut v: Vec<Oid> = ["1.3.6.1.10", "1.3.6.1.9", "1.3.6.1", "1.3.6.1.9.1"].iter().map(|s| s.parse().unwrap()).collect();
@@ -352,6 +385,7 @@ mod tests {
         assert_eq!(v.iter().map(|o| o.to_string()).collect::<Vec<_>>(), ["1.3.6.1", "1.3.6.1.9", "1.3.6.1.9.1", "1.3.6.1.10"]);
     }
 
+    /// Checks the BER round trip of each value type, and the TimeTicks text.
     #[test]
     fn values_round_trip() {
         for v in [Value::Int(0), Value::Int(-1), Value::Int(128), Value::Int(-129), Value::Int(i64::from(i32::MAX)), Value::text("hi"), Value::Null,

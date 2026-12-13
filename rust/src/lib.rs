@@ -1,27 +1,42 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! SNMP, a Tap plugin and an install option (user, 2026-12-12: "I would like a SNMP module … a receiver that runs as
+//! SNMP: a Tap plugin and an install option. The XTM shows it as a tab of the Discovery bay.
+//!
+//! Why: the user asked for it (user, 2026-12-12: "I would like a SNMP module … a receiver that runs as
 //! a plugin to the tap. it can take a link, and name and password and read all the items in the tree. there should be
 //! a click button that enables the re-transmission of the MIB … everytime a mib is added a new module shows up", "a mib
 //! transmitter that is sending the data tree of the whole IS-12 control protocol and tally status", "this SNMP module
-//! should be an installation option"). Started from LikeDotAudio/APK.plugin.protocol.SNMP (its OID grammar).
+//! should be an installation option"). It started from LikeDotAudio/APK.plugin.protocol.SNMP (its OID grammar).
 //!
-//! Receivers (client.rs): each MIB added (a link, a name, a password) is walked whole: v2c with the name as the
-//! community when there is no password, else SNMPv3 (the name the user; SHA / MD5, AES-128). Each is a module of its
-//! own in the XTM; its RETRANSMIT key puts its tree into the transmitter under its own arc.
+//! Receivers (receive.rs, client.rs): the module walks the whole tree of each MIB that the user adds (a link, a name,
+//! a password). With no password, it uses v2c with the name as the community. With a password, it uses SNMPv3 (the
+//! name is the user; SHA / MD5, AES-128). Each MIB is a module of its own in the XTM. Its RETRANSMIT key puts its tree
+//! into the transmitter, under its own arc.
 //!
-//! Transmitter (agent.rs, mib.rs): an agent on UDP 161, read only, v1 / v2c: MIB-II system, and WBS-TAP-MIB: every
-//! Tap module as its NMOS IS-12 device with every object (the IS-12 oids), every IS-07 tally and its state, the MIBs
-//! received and the re-transmitted ones.
+//! Transmitter (agent.rs, mib.rs, tap_tree.rs): an agent on UDP 161, read only, v1 / v2c. It serves MIB-II system and
+//! WBS-TAP-MIB: each Tap module as its NMOS IS-12 device with each object (the IS-12 oids), each IS-07 tally and its
+//! state, the MIBs received and the re-transmitted MIBs.
 //!
-//! Installed only when chosen: `"snmp": true` in tap.json (the installers' --snmp / -Snmp, asked on a new install),
-//! WBS_SNMP=1 / 0 over it. Not installed: nothing starts, /api/snmp says so.
+//! The Tap runs it only when the user chose it: `"snmp": true` in tap.json (the installers' --snmp / -Snmp, asked on a
+//! new install). WBS_SNMP=1 / 0 overrides it. When it is not installed, nothing starts, and /api/snmp says so.
 //!
-//! GET  /api/snmp                     {installed, transmit, sources, events}
-//! GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]   the rows of a walked tree (tap: the transmitted one)
-//! GET  /api/snmp/mib                 WBS-TAP-MIB, the transmitter's MIB module (text)
-//! POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id} | {"retransmit": {id, on}}
-//!                 | {"transmit": bool} | {"community": text}
-//! Saved in snmp.json beside the log (passwords too: the file is the user's alone).
+//! This file holds the install switch, the API, the devices list and the start. Other files:
+//! - store.rs: the shared state, snmp.json and the events.
+//! - receive.rs: the walk threads.
+//! - client.rs: the SNMP session to one agent.
+//! - tap_tree.rs: the IS-12 devices, the IS-07 tallies and the MIBs, collected for the transmitted tree.
+//! - mib.rs: the layout of the transmitted tree (WBS-TAP-MIB).
+//! - agent.rs: the agent on UDP.
+//! - ber.rs, pdu.rs, usm.rs: the SNMP wire format and the v3 security.
+//! - plugin.rs: the plugin that connects the crate to the Tap host.
+//!
+//! API:
+//! - GET  /api/snmp: {installed, transmit, sources, events}
+//! - GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]: the rows of a walked tree (tap: the transmitted tree)
+//! - GET  /api/snmp/mib: WBS-TAP-MIB, the MIB module of the transmitter (text)
+//! - POST /api/snmp: {"add": {link, name, password}} | {"remove": id} | {"walk": id} | {"retransmit": {id, on}}
+//!   | {"transmit": bool} | {"community": text}
+//!
+//! The Tap keeps the settings in snmp.json beside the log. The file holds the passwords, so only the user can read it.
 
 pub mod agent;
 pub mod ber;
@@ -29,21 +44,24 @@ pub mod client;
 pub mod mib;
 pub mod pdu;
 pub mod plugin;
+mod receive;
+mod store;
+mod tap_tree;
 pub mod usm;
 pub use plugin::plug;
+pub use receive::walk;
+pub(crate) use store::{event, save, state};
+pub use store::{SourceCfg, Walk};
+pub use tap_tree::current_tree;
 
 use ber::{Oid, Value};
 use serde_json::{json, Map, Value as Json};
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant};
-use wbs_common::now_f64;
+use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
-const EVENTS: usize = 100;
-/// a re-transmitted MIB is walked again this often
-const REWALK: Duration = Duration::from_secs(300);
-
-/// Chosen at install (tap.json "snmp"), WBS_SNMP=1 / 0 over it.
+/// True when SNMP is installed: WBS_SNMP=1 / 0, else tap.json "snmp" (false when it is not there).
+///
+/// Why: the user asked for SNMP as an install option. Without it, nothing starts and nothing listens.
 pub fn installed() -> bool {
     match std::env::var("WBS_SNMP").ok().as_deref().map(str::trim) {
         Some("1") | Some("true") => true,
@@ -52,255 +70,29 @@ pub fn installed() -> bool {
     }
 }
 
-/// The transmitter answers: installed, TRANSMIT on, and the install profile serves the network.
+/// True when the transmitter answers: SNMP is installed, TRANSMIT is on, and the install profile serves the network.
+///
+/// Why: the agent, the API and the devices list must agree on when the agent answers.
 pub fn serving() -> bool {
     installed() && state().transmit && wbs_common::profile::gates().announce
 }
 
+/// Gives the community of the transmitter. Why: the agent refuses each request with another community.
 pub fn community() -> String {
     state().community.clone()
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct SourceCfg {
-    pub id: u32,
-    pub name: String,
-    pub link: String,
-    pub user: String,
-    pub password: String,
-    pub retransmit: bool,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct Walk {
-    pub state: &'static str,
-    pub error: String,
-    pub security: String,
-    pub at: f64,
-    pub progress: usize,
-    pub tree: Arc<Vec<(Oid, Value)>>,
-}
-
-pub(crate) struct State {
-    pub transmit: bool,
-    pub community: String,
-    pub sources: Vec<SourceCfg>,
-    pub walks: HashMap<u32, Walk>,
-    pub events: VecDeque<(f64, String)>,
-}
-
-fn save_path() -> std::path::PathBuf {
-    std::env::var("WBS_SNMP_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("snmp.json"))
-}
-
-pub(crate) fn state() -> MutexGuard<'static, State> {
-    static S: OnceLock<Mutex<State>> = OnceLock::new();
-    S.get_or_init(|| {
-        let v: Json = std::fs::read_to_string(save_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Json::Null);
-        let s = |o: &Json, k: &str| o[k].as_str().unwrap_or("").to_string();
-        let sources = v["sources"].as_array().map(|a| a.iter().filter_map(|o| Some(SourceCfg {
-            id: o["id"].as_u64()? as u32, name: s(o, "name"), link: s(o, "link"), user: s(o, "user"), password: s(o, "password"),
-            retransmit: o["retransmit"].as_bool().unwrap_or(false),
-        })).collect()).unwrap_or_default();
-        Mutex::new(State {
-            transmit: v["transmit"].as_bool().unwrap_or(true),
-            community: v["community"].as_str().filter(|c| !c.is_empty()).unwrap_or("public").to_string(),
-            sources,
-            walks: HashMap::new(),
-            events: VecDeque::new(),
-        })
-    })
-    .lock()
-    .unwrap_or_else(|e| e.into_inner())
-}
-
-pub(crate) fn save(st: &State) {
-    let src: Vec<Json> = st.sources.iter().map(|s| json!({"id": s.id, "name": s.name, "link": s.link, "user": s.user, "password": s.password, "retransmit": s.retransmit})).collect();
-    let v = json!({"transmit": st.transmit, "community": st.community, "sources": src});
-    let p = save_path();
-    if let Err(e) = std::fs::write(&p, serde_json::to_string_pretty(&v).unwrap_or_default()) {
-        wbs_log::warn("SNMP", &format!("save {}: {e}", p.display()));
-        return;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600));
-    }
-}
-
-pub(crate) fn event(msg: String) {
-    wbs_log::info("SNMP", &msg);
-    let mut st = state();
-    st.events.push_back((now_f64(), msg));
-    while st.events.len() > EVENTS {
-        st.events.pop_front();
-    }
-}
-
-fn started() -> Instant {
+/// Gives the time of the first call (from `start`). Why: sysUpTime and wbsTapUpTime count from it.
+pub(crate) fn started() -> Instant {
     static T: OnceLock<Instant> = OnceLock::new();
     *T.get_or_init(Instant::now)
 }
 
-// ---- receivers ----
-
-/// A MIB's name until its walk names it (sysName): its host.
-fn default_name(link: &str) -> String {
-    link.trim().trim_start_matches("snmp://").trim_start_matches("udp://").split(['/', '?']).next().unwrap_or("").to_uppercase()
-}
-
-/// Walk source `id` in the background (once at a time).
-pub fn walk(id: u32) {
-    let cfg = {
-        let mut st = state();
-        let Some(c) = st.sources.iter().find(|s| s.id == id).cloned() else { return };
-        let w = st.walks.entry(id).or_default();
-        if w.state == "walking" {
-            return;
-        }
-        w.state = "walking";
-        w.error.clear();
-        w.progress = 0;
-        c
-    };
-    std::thread::Builder::new().name(format!("snmp-walk-{id}")).spawn(move || {
-        let t0 = Instant::now();
-        let r = client::Session::open(&cfg.link, &cfg.user, &cfg.password).and_then(|mut s| {
-            let sec = client::describe(&s);
-            s.walk(&Oid(client::ROOT.to_vec()), |n| {
-                if let Some(w) = state().walks.get_mut(&id) {
-                    w.progress = n;
-                }
-            })
-            .map(|t| (sec, t))
-        });
-        let mut st = state();
-        st.walks.entry(id).or_default().at = now_f64();
-        match r {
-            Ok((sec, tree)) => {
-                let n = tree.len();
-                // named after the agent's own sysName while it has the name it was added with (its host)
-                let sys_name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap_or_default();
-                let named = tree.iter().find(|(o, _)| *o == sys_name).map(|(_, v)| v.show().trim().to_uppercase()).filter(|n| !n.is_empty());
-                if let (Some(nm), Some(src)) = (named, st.sources.iter_mut().find(|s| s.id == id)) {
-                    if src.name == default_name(&src.link) && src.name != nm {
-                        src.name = nm;
-                        save(&st);
-                    }
-                }
-                let w = st.walks.entry(id).or_default();
-                w.state = "ok";
-                w.security = sec.clone();
-                w.progress = n;
-                w.tree = Arc::new(tree);
-                drop(st);
-                event(format!("{}: {n} objects ({sec}, {:.1} s)", cfg.name, t0.elapsed().as_secs_f64()));
-            }
-            Err(e) => {
-                let w = st.walks.entry(id).or_default();
-                w.state = "error";
-                w.error = e.clone();
-                drop(st);
-                event(format!("{}: {e}", cfg.name));
-            }
-        }
-        agent::stale();
-    }).ok();
-}
-
-/// The re-transmitted MIBs walked again every 5 minutes, so the transmitter carries them fresh.
-fn rewalker() {
-    loop {
-        std::thread::sleep(Duration::from_secs(30));
-        if wbs_common::is_shutting_down() {
-            return;
-        }
-        let due: Vec<u32> = {
-            let st = state();
-            st.sources.iter().filter(|s| s.retransmit).filter(|s| st.walks.get(&s.id).map(|w| w.state != "walking" && now_f64() - w.at > REWALK.as_secs_f64()).unwrap_or(true)).map(|s| s.id).collect()
-        };
-        due.into_iter().for_each(walk);
-    }
-}
-
-// ---- the transmitted tree ----
-
-/// An IS-12 object kind's name from its Debug form ("Monitor(\"…\")" → "monitor"), for kinds this crate does not list.
-fn kind_name(k: &wbs_is12::model::Kind) -> &'static str {
-    let d = format!("{k:?}");
-    match d.split(['(', ' ', '{']).next().unwrap_or("") {
-        "Monitor" => "monitor",
-        _ => "object",
-    }
-}
-
-fn is12_devices() -> Vec<mib::Is12Dev> {
-    use wbs_is12::model::{Device, Kind};
-    let host = wbs_is12::sdp::host_name();
-    let ver = env!("CARGO_PKG_VERSION");
-    // the user labels IS-12 controllers set (is12.json beside the log)
-    let labels: Json = std::fs::read_to_string(std::env::var("WBS_IS12_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("is12.json")))
-        .ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Json::Null);
-    wbs_plugin::params::want();
-    let all = wbs_plugin::params::all();
-    let mut out = Vec::new();
-    for p in wbs_plugin::plugins() {
-        let name = p.name();
-        if name.contains(['/', '.', ' ']) || name == "params" {
-            continue;
-        }
-        let eps = p.endpoints();
-        let paths: Vec<(&str, bool, bool)> = eps.iter().map(|e| (e.path.as_str(), e.get, e.post)).collect();
-        let uuid = wbs_is12::server::uuid(&format!("wbs-is12-device:{host}:{name}"));
-        let mut dev = Device::new(name, &uuid, &format!("{host}-{name}"), ver, &paths);
-        let params: Vec<wbs_plugin::params::Param> = all.iter().filter(|e| e.param.module == name).map(|e| e.param.clone()).collect();
-        dev.add_params(&params);
-        let objs = dev.objs.values().map(|o| {
-            let (kind, value, path) = match &o.kind {
-                Kind::Block(m) => ("block", m.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" "), String::new()),
-                Kind::DeviceManager => ("deviceManager", String::new(), String::new()),
-                Kind::ClassManager => ("classManager", String::new(), String::new()),
-                Kind::Endpoint { path, get, post } => ("endpoint", [(*get, "GET"), (*post, "POST")].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>().join(" "), path.clone()),
-                Kind::Param(p) => {
-                    let v = all.iter().find(|e| e.param.path == p.path).map(|e| e.value.clone()).unwrap_or(Json::Null);
-                    ("parameter", match v { Json::Null => String::new(), Json::String(s) => s, v => v.to_string() }, p.path.clone())
-                }
-                // any other kind (IS-12's BCP-008 monitors, kinds to come): its name, nothing more
-                #[allow(unreachable_patterns)]
-                other => (kind_name(other), String::new(), String::new()),
-            };
-            mib::Is12Obj {
-                oid: o.oid, role: o.role.clone(), class_id: o.class_id.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("."), kind,
-                description: o.description.clone(), owner: o.owner.unwrap_or(0), value, path,
-                label: labels["labels"][name][o.oid.to_string()].as_str().unwrap_or("").to_string(),
-            }
-        }).collect();
-        out.push(mib::Is12Dev { module: name.to_string(), href: wbs_is12::server::href(name), objs });
-    }
-    out
-}
-
-/// Build the whole transmitted tree now (agent.rs caches it 2 s).
-pub fn current_tree() -> mib::Tree {
-    let devices = is12_devices();
-    let tallies: Vec<mib::Tally> = wbs_is07::all().into_iter().map(|t| mib::Tally { path: t.path, label: t.label, group: t.group, value: t.value, from: t.from.to_string(), at: t.at }).collect();
-    let sources: Vec<mib::Source> = {
-        let st = state();
-        st.sources.iter().map(|s| {
-            let w = st.walks.get(&s.id).cloned().unwrap_or_default();
-            mib::Source { id: s.id, name: s.name.clone(), link: s.link.clone(), objects: w.tree.len(), state: if w.state.is_empty() { "waiting".into() } else { w.state.into() },
-                          retransmit: s.retransmit, tree: if s.retransmit { (*w.tree).clone() } else { Vec::new() } }
-        }).collect()
-    };
-    mib::build(&mib::root(), &mib::Inputs {
-        host: wbs_is12::sdp::host_name(), version: env!("CARGO_PKG_VERSION").into(), uptime_ticks: (started().elapsed().as_millis() / 10) as u32,
-        devices: &devices, tallies: &tallies, sources: &sources,
-    })
-}
-
 // ---- the API ----
 
+/// Gives one page of a tree: max. `limit` rows after `from`, and the OID to ask from for the next page (None at the end).
+///
+/// Why: a tree can have 100 000 objects. The face reads it 400 rows at a time while the user scrolls.
 fn rows(tree: &[(Oid, Value)], from: Option<&Oid>, limit: usize) -> (Vec<Json>, Option<String>) {
     let root = mib::root();
     let start = from.map(|f| tree.partition_point(|(o, _)| o <= f)).unwrap_or(0);
@@ -309,7 +101,9 @@ fn rows(tree: &[(Oid, Value)], from: Option<&Oid>, limit: usize) -> (Vec<Json>, 
     (list, next)
 }
 
-/// GET /api/snmp
+/// Gives the reply of GET /api/snmp: the transmitter, the MIBs and the events, or one page of a tree with `tree=`.
+///
+/// Why: the face polls it while it shows. A MIB not walked since the Tap started is walked now, because someone looks.
 pub fn status(query: &str) -> Json {
     if !installed() {
         return json!({"installed": false, "hint": "SNMP is an install option: install the Tap again with --snmp (Windows: -Snmp), or WBS_SNMP=1"});
@@ -334,7 +128,7 @@ pub fn status(query: &str) -> Json {
         let (list, next) = rows(&tree, from.as_ref(), limit);
         return json!({"installed": true, "tree": t, "name": name, "total": tree.len(), "rows": list, "next": next});
     }
-    // a MIB not walked since the Tap started is walked now: someone looks (the face polls only while it shows)
+    // Walk now each MIB not walked since the Tap started: someone looks (the face polls only while it shows).
     let unwalked: Vec<u32> = {
         let st = state();
         st.sources.iter().filter(|s| !st.walks.contains_key(&s.id)).map(|s| s.id).collect()
@@ -361,7 +155,10 @@ pub fn status(query: &str) -> Json {
     })
 }
 
-/// POST /api/snmp
+/// Applies POST /api/snmp: add, remove, walk, retransmit, transmit or community. The reply is the GET reply.
+///
+/// Why: the face's keys and the add form send their changes here. Errors: SNMP is not installed, or a field is not
+/// correct.
 pub fn control(body: &Map<String, Json>) -> Result<Json, String> {
     if !installed() {
         return Err("SNMP is not installed: install the Tap again with --snmp (Windows: -Snmp)".into());
@@ -377,7 +174,7 @@ pub fn control(body: &Map<String, Json>) -> Result<Json, String> {
         let id = {
             let mut st = state();
             let id = st.sources.iter().map(|x| x.id).max().unwrap_or(0) + 1;
-            st.sources.push(SourceCfg { id, name: default_name(&link), link: link.clone(), user, password, retransmit: false });
+            st.sources.push(SourceCfg { id, name: receive::default_name(&link), link: link.clone(), user, password, retransmit: false });
             save(&st);
             id
         };
@@ -424,7 +221,9 @@ pub fn control(body: &Map<String, Json>) -> Result<Json, String> {
     Ok(status(""))
 }
 
-/// SNMP's devices (GET /api/plugins): the agent and one receiver per MIB added.
+/// Gives the devices of SNMP (GET /api/plugins): the agent, and one receiver for each MIB. None when not installed.
+///
+/// Why: the devices list and NMOS show the agent and each receiver.
 pub fn devices() -> Vec<wbs_plugin::Device> {
     if !installed() {
         return Vec::new();
@@ -446,6 +245,9 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
     v
 }
 
+/// Starts the agent on UDP 161 (WBS_SNMP_PORT; 1161 when 161 is refused) and the re-walk thread.
+///
+/// Why: the host calls it once. When SNMP is not installed, it only writes that to the log.
 pub fn start() {
     started();
     if !installed() {
@@ -470,13 +272,14 @@ pub fn start() {
         }
         Err(e) => event(format!("transmitter not started: UDP {want}: {e}")),
     }
-    std::thread::Builder::new().name("snmp-rewalk".into()).spawn(rewalker).ok();
+    std::thread::Builder::new().name("snmp-rewalk".into()).spawn(receive::rewalker).ok();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Checks the pages of `rows`: the size of a page and the OID of the next page.
     #[test]
     fn rows_page() {
         let t: Vec<(Oid, Value)> = (1..=5).map(|i| (Oid(vec![1, 3, 6, 1, i]), Value::Int(i as i64))).collect();

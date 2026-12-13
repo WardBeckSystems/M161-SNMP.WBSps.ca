@@ -1,9 +1,13 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! SNMP plugs in /api/snmp and /api/snmp/mib, and starts its transmitter and its re-walks (only when installed).
+//! The plugin of SNMP for the Tap host: the routes /api/snmp and /api/snmp/mib, the devices and the start (the
+//! transmitter and the re-walks, only when installed).
+//!
+//! Why a separate file: the connection to the host is one job, apart from the module (lib.rs). The host calls `plug`.
 
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
+/// The SNMP plugin. Why: the host finds the routes, the devices and the start through the `Plugin` trait.
 struct Snmp;
 
 impl Plugin for Snmp {
@@ -29,7 +33,7 @@ impl Plugin for Snmp {
     }
 }
 
-/// Plug SNMP into the host.
+/// Registers the plugin with the host. Why: the Tap calls this once at the start; without it, /api/snmp does not exist.
 pub fn plug() {
     wbs_plugin::register(&Snmp);
 }
