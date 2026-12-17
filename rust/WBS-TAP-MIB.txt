@@ -19,7 +19,7 @@ IMPORTS
 wbsTap MODULE-IDENTITY
     LAST-UPDATED "202612120000Z"
     ORGANIZATION "Ward-Beck Systems (WBSps.ca)"
-    CONTACT-INFO "https://github.com/WardBeckSystems/SNMP.WBSps.ca"
+    CONTACT-INFO "https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca"
     DESCRIPTION  "The Ward-Beck Audio Tap: its NMOS IS-12 control tree, IS-07 tallies and the MIBs it receives."
     REVISION     "202612120000Z"
     DESCRIPTION  "First version."

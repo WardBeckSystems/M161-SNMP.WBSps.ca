@@ -3,9 +3,9 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **M161 SNMP Agent** | SENDS THE TREE OF THE TAP | [#discovery-8](https://xtm.wbsps.ca/#discovery-8) | new module | [wbs-snmp](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src) |
-| **M161 SNMP Receiver** | READS THE WHOLE MIB OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-snmp](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src) |
-| **M161 SNMP Transmitted** | THE TREE THAT THE AGENT SENDS | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-snmp](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src) |
+| **M161 SNMP Agent** | SENDS THE TREE OF THE TAP | [#discovery-8](https://xtm.wbsps.ca/#discovery-8) | new module | [wbs-snmp](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/main/rust/src) |
+| **M161 SNMP Receiver** | READS THE WHOLE MIB OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-snmp](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/main/rust/src) |
+| **M161 SNMP Transmitted** | THE TREE THAT THE AGENT SENDS | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-snmp](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 SNMP.WBSps.ca holds the **SNMP** module of the Ward-Beck Audio Tap: its face (`web/`) and its Tap plugin (`rust/`,
@@ -165,7 +165,7 @@ moves it). The file has mode 0600, because it holds the v3 passwords.
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-snmp`](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-snmp`](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/main/rust/src)
 
 <details>
 <summary>113 public items</summary>

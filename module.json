@@ -8,7 +8,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
+      "core": { "repo": "WardBeckSystems/M161-SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
       "engine": { "plugin": "snmp", "device": "agent" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -27,7 +27,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
+      "core": { "repo": "WardBeckSystems/M161-SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
       "engine": { "plugin": "snmp", "device": "mib*" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -45,7 +45,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
+      "core": { "repo": "WardBeckSystems/M161-SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
       "engine": { "plugin": "snmp", "device": "agent" },
       "io": { "in": "data", "out": "data" },
       "guide": [
