@@ -49,10 +49,10 @@ Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discover
 
 **M161 SNMP Agent**
 
-1. PUSH TRANSMIT to start the agent.
+1. PUSH TRANSMIT until it lights: the agent runs.
 2. PUSH TREE to see what it sends.
-3. TYPE the link of a device.
-4. TYPE its community as the name.
+3. TYPE a device's link, like snmp://10.0.0.5:161.
+4. TYPE its community below, for example public.
 5. PUSH ADD to read its MIB.
 6. WATCH a new module open for it.
 
@@ -65,7 +65,7 @@ Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discover
 
 **M161 SNMP Transmitted**
 
-1. PUSH TRANSMIT on the agent module.
+1. PUSH TRANSMIT on the agent until it lights.
 2. PUSH TREE on the agent module.
 3. WATCH the rows. Each row is one object.
 <!-- /made:use -->

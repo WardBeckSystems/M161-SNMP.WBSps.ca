@@ -12,10 +12,10 @@
       "engine": { "plugin": "snmp", "device": "agent" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH TRANSMIT to start the agent.",
+        "PUSH TRANSMIT until it lights: the agent runs.",
         "PUSH TREE to see what it sends.",
-        "TYPE the link of a device.",
-        "TYPE its community as the name.",
+        "TYPE a device's link, like snmp://10.0.0.5:161.",
+        "TYPE its community below, for example public.",
         "PUSH ADD to read its MIB.",
         "WATCH a new module open for it."
       ]
@@ -49,7 +49,7 @@
       "engine": { "plugin": "snmp", "device": "agent" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH TRANSMIT on the agent module.",
+        "PUSH TRANSMIT on the agent until it lights.",
         "PUSH TREE on the agent module.",
         "WATCH the rows. Each row is one object."
       ]
