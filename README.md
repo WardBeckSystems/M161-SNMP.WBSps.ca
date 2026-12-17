@@ -1,5 +1,13 @@
 # M161 SNMP: receivers and transmitter
 
+<!-- made:top -->
+| Module | What it does | Live module | Archive document | Core code |
+|---|---|---|---|---|
+| **M161 SNMP Agent** | SENDS THE TREE OF THE TAP | [#discovery-8](https://xtm.wbsps.ca/#discovery-8) | new module | [wbs-snmp](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src) |
+| **M161 SNMP Receiver** | READS THE WHOLE MIB OF ONE DEVICE | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-snmp](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src) |
+| **M161 SNMP Transmitted** | THE TREE THAT THE AGENT SENDS | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-snmp](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src) |
+<!-- /made:top -->
+
 SNMP.WBSps.ca holds the **SNMP** module of the Ward-Beck Audio Tap: its face (`web/`) and its Tap plugin (`rust/`,
 crate `wbs-snmp`). It is an **install option**: the Tap runs it only where the user chose it.
 
@@ -14,11 +22,375 @@ crate `wbs-snmp`). It is an **install option**: the Tap runs it only where the u
 - It started from [LikeDotAudio/APK.plugin.protocol.SNMP](https://github.com/LikeDotAudio/APK.plugin.protocol.SNMP)
   (its OID grammar).
 
+## Front
+
+<!-- made:front -->
+<img src="docs/front.png" alt="The front of the M161 SNMP Agent" height="420">
+<!-- /made:front -->
+
+## In its bucket
+
+<!-- made:bucket -->
+<img src="docs/bucket.png" alt="The whole bucket: DISCOVERY in the XTM" width="100%">
+<!-- /made:bucket -->
+
+## Its board
+
+<!-- made:board -->
+Hold the model number M161 for 0.6 s: the board opens.
+
+<img src="docs/pcb.png" alt="The board: IN, GUIDE, CIRCUIT, SETTINGS, OUT" width="100%">
+<!-- /made:board -->
+
 ## How to use
+
+<!-- made:use -->
+Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discovery](https://xtm.wbsps.ca/#discovery). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
+
+**M161 SNMP Agent**
+
+1. PUSH TRANSMIT to start the agent.
+2. PUSH TREE to see what it sends.
+3. TYPE the link of a device.
+4. TYPE its community as the name.
+5. PUSH ADD to read its MIB.
+6. WATCH a new module open for it.
+
+**M161 SNMP Receiver**
+
+1. PUSH WALK to read the whole MIB.
+2. WATCH OBJECTS. It counts what was read.
+3. PUSH RETRANSMIT to send this MIB too.
+4. WATCH RETRANSMIT light. The agent sends this MIB.
+
+**M161 SNMP Transmitted**
+
+1. PUSH TRANSMIT on the agent module.
+2. PUSH TREE on the agent module.
+3. WATCH the rows. Each row is one object.
+<!-- /made:use -->
 
 SNMP AGENT does two jobs. TRANSMIT lets other equipment read this Tap. The form at its foot adds a device that you want
 to read: type its link and its name, then push Add. A new module opens for that device and shows all that it says. Push
 RETRANSMIT on it to send that tree on with the Tap's own.
+
+## Controls
+
+SNMP AGENT:
+
+| Control | What it does |
+|---|---|
+| TRANSMIT | Turns the agent on and off (lit while on) |
+| TREE | Shows the tree that the agent sends, as a module (SNMP TRANSMITTED) |
+| MIB | Saves WBS-TAP-MIB.txt |
+| The screen | `UDP <port> · <community>`, or `OFF`, `PROFILE: NOT SERVED`, `PORT TAKEN`, `NO TAP`, `NOT INSTALLED` |
+| The form | Link, name, password and **Add**: adds a MIB |
+
+One module for each MIB (the name of the device is at its foot):
+
+| Control | What it does |
+|---|---|
+| The head | The link, the security (v2c, v1, v3 SHA+AES …), the user and the state (`WALKING · n`, `n OBJECTS`, `ERROR`, `WAITING`) |
+| RETRANSMIT | A latching key, lit while on: puts the MIB's tree into the transmitter under `wbsRetransmit.<id>`. A re-transmitted MIB is walked again each 5 min. |
+| WALK | Reads the whole MIB again |
+| × | Forgets the MIB (after a confirmation) |
+| The tree | The whole tree (MIB-II names where known), 400 rows at a time while you scroll |
+
+## Ins and outs
+
+<!-- made:io -->
+In: data only, no audio; out: data only, no audio.
+<!-- /made:io -->
+
+## API
+
+<!-- made:api -->
+The Tap answers on `http://localhost:8467`. The answers below are from a Tap with no settings, cut where "…" stands. Send a body with `curl -s localhost:8467/<route> -d '<body>'`.
+
+**`GET /api/snmp`**
+
+```json
+{
+  "installed": true,
+  "transmit": {
+    "on": true,
+    "serving": true,
+    "port": 161,
+    "community": "public",
+    "root": "1.3.6.1.4.1.32473.1",
+    "versions": ["v1", "v2c"],
+    "requests": 0,
+    "refused": 0,
+    "…": "1 more key"
+  },
+  "sources": [],
+  "events": [{ "t": 1797520000, "msg": "transmitter on UDP 161, root 1.3.6.1.4.1.32473.1" }]
+}
+```
+
+**`POST /api/snmp`**. The answer is the new state, as `GET` gives it.
+
+```jsonc
+{"transmit":true}
+{"transmit":false}
+```
+
+**`GET /api/snmp/mib`**: WBS-TAP-MIB, the MIB module of the transmitter (text)
+
+The answer is text/plain.
+<!-- /made:api -->
+
+On the Tap, `localhost:8467`:
+
+```
+GET  /api/snmp                                         {installed, transmit, sources, events}
+GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]    the rows of a walked tree (tap: what the transmitter sends)
+GET  /api/snmp/mib                                     WBS-TAP-MIB (text)
+POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
+                | {"retransmit": {id, on}} | {"transmit": bool} | {"community": text}
+```
+
+| Field | Contents |
+|---|---|
+| `transmit` | `on`, `serving`, `port`, `community`, `root`, `versions`, `requests`, `refused`, `announce` |
+| `sources[]` | `id`, `name`, `link`, `user`, `has_password`, `retransmit`, `state`, `error`, `security`, `objects`, `progress`, `at`, `arc` |
+| `events[]` | `t`, `msg` (max. 100) |
+| `?tree=` reply | `tree`, `name`, `total`, `rows[]` (`oid`, `name`, `type`, `value`), `next` (the `from` of the next page, or null) |
+
+The reply to a `POST` is the `GET` reply. The Tap keeps the settings in `snmp.json` beside its log (`WBS_SNMP_FILE`
+moves it). The file has mode 0600, because it holds the v3 passwords.
+
+## Hooks and handles
+
+<!-- made:hooks -->
+### DSP and engine
+
+Crate [`wbs-snmp`](https://github.com/WardBeckSystems/SNMP.WBSps.ca/tree/main/rust/src)
+
+<details>
+<summary>113 public items</summary>
+
+| Public item | What it does |
+|---|---|
+| `static PORT: AtomicU16 = AtomicU16::new(0)` (`agent`) | The UDP port of the agent (0: not started). |
+| `static REQUESTS: AtomicU64 = AtomicU64::new(0)` (`agent`) | The number of requests answered. |
+| `static REFUSED: AtomicU64 = AtomicU64::new(0)` (`agent`) | The number of requests refused (v3, a wrong version or community). |
+| `fn tree() -> Arc<Tree>` (`agent`) | Gives the tree now. |
+| `fn stale()` (`agent`) | Forgets the kept tree, so that the next request builds it again. |
+| `fn answer(tree: &Tree, req: &Pdu, v1: bool) -> Pdu` (`agent`) | Gives the answer to one request PDU over `tree`. |
+| `fn serve(sock: UdpSocket)` (`agent`) | Answers the requests on `sock` until the Tap stops. |
+| `struct Oid(pub Vec<u32>)` (`ber`) | An OBJECT IDENTIFIER: its arcs. |
+| `fn starts_with(&self, p: &Oid) -> bool` (`ber`, `Oid`) | True when `p` is a prefix of this OID. |
+| `fn child(&self, arcs: &[u32]) -> Oid` (`ber`, `Oid`) | Gives this OID with `arcs` added. |
+| `fn to_ber(&self) -> Vec<u8>` (`ber`, `Oid`) | Gives the X.690 §8.19 contents octets (the first two arcs in one subidentifier). |
+| `fn from_ber(b: &[u8]) -> Result<Oid, String>` (`ber`, `Oid`) | Reads the contents octets of an OID. |
+| `const T_INT: u8 = 0x02` (`ber`) | INTEGER. |
+| `const T_OCTETS: u8 = 0x04` (`ber`) | OCTET STRING. |
+| `const T_NULL: u8 = 0x05` (`ber`) | NULL: no value (a request). |
+| `const T_OID: u8 = 0x06` (`ber`) | OBJECT IDENTIFIER. |
+| `const T_SEQ: u8 = 0x30` (`ber`) | SEQUENCE. |
+| `const T_IP: u8 = 0x40` (`ber`) | IpAddress. |
+| `const T_COUNTER32: u8 = 0x41` (`ber`) | Counter32. |
+| `const T_GAUGE32: u8 = 0x42` (`ber`) | Gauge32 (also Unsigned32). |
+| `const T_TICKS: u8 = 0x43` (`ber`) | TimeTicks: hundredths of a second. |
+| `const T_OPAQUE: u8 = 0x44` (`ber`) | Opaque. |
+| `const T_COUNTER64: u8 = 0x46` (`ber`) | Counter64 (not in v1). |
+| `const T_NOSUCHOBJECT: u8 = 0x80` (`ber`) | noSuchObject: the agent does not know the object. |
+| `const T_NOSUCHINSTANCE: u8 = 0x81` (`ber`) | noSuchInstance: the object has no such instance. |
+| `const T_ENDOFMIB: u8 = 0x82` (`ber`) | endOfMibView: nothing comes after. |
+| `enum Value` (`ber`) | The value of a varbind. |
+| `fn text(s: impl AsRef<str>) -> Value` (`ber`, `Value`) | Gives an OCTET STRING of the text. |
+| `fn kind(&self) -> &'static str` (`ber`, `Value`) | Gives the name of the type, as a MIB writes it. |
+| `fn show(&self) -> String` (`ber`, `Value`) | Gives the value as a person reads it: text as text (hex when it is not printable), ticks as d hh:mm:ss. |
+| `fn is_exception(&self) -> bool` (`ber`, `Value`) | True for an exception (noSuchObject …), not a value. |
+| `fn encode(&self, out: &mut Vec<u8>)` (`ber`, `Value`) | Writes the value as a TLV. |
+| `fn decode(tag: u8, b: &[u8]) -> Result<Value, String>` (`ber`, `Value`) | Reads a value from its tag and contents. |
+| `fn len_bytes(n: usize, out: &mut Vec<u8>)` (`ber`) | Writes a BER length (short form below 128, else long form). |
+| `fn tlv(tag: u8, body: &[u8], out: &mut Vec<u8>)` (`ber`) | Writes a tag, the length and the body. |
+| `fn int_bytes(v: i64) -> Vec<u8>` (`ber`) | Gives the shortest two's-complement octets of `v`. |
+| `fn int_of(b: &[u8]) -> Result<i64, String>` (`ber`) | Reads a BER INTEGER (1 … 8 octets). |
+| `struct Reader<'a>` (`ber`) | A reader over BER: one TLV at a time. |
+| `fn new(b: &'a [u8]) -> Self` (`ber`, `Reader`) | Gives a reader at the start of `b`. |
+| `fn done(&self) -> bool` (`ber`, `Reader`) | True at the end of the buffer. |
+| `fn tlv(&mut self) -> Result<(u8, &'a [u8], std::ops::Range<usize>), String>` (`ber`, `Reader`) | Reads the next TLV: (tag, contents, the span of the whole TLV in the buffer). |
+| `fn expect(&mut self, tag: u8) -> Result<&'a [u8], String>` (`ber`, `Reader`) | Reads the next TLV and checks its tag. |
+| `fn int(&mut self) -> Result<i64, String>` (`ber`, `Reader`) | Reads the next INTEGER. |
+| `const ROOT: [u32; 4] = [1, 3, 6, 1]` (`client`) | The top of the tree where a walk starts (all that an agent serves under iso.org.dod.internet). |
+| `const MAX_OBJECTS: usize = 100_000` (`client`) | The max. number of objects from one agent. |
+| `const MAX_WALK: Duration = Duration::from_secs(180)` (`client`) | The max. time of one walk. |
+| `fn address(link: &str) -> Result<SocketAddr, String>` (`client`) | Gives the agent's address from "snmp://host:port", "udp:host:port", "host:port" or "host" (UDP 161 by default). |
+| `struct Session` (`client`) | A session to one agent: a connected UDP socket and its security. |
+| `fn describe(s: &Session) -> String` (`client`) | Gives the security that the session uses ("v2c", "v1", "v3 SHA+AES" …). |
+| `fn open(link: &str, name: &str, password: &str) -> Result<Session, String>` (`client`, `Session`) | Opens a session to the agent at `link`: v2c (or v1) with no password, else SNMPv3. |
+| `fn request(&mut self, mut req: Pdu) -> Result<Pdu, String>` (`client`, `Session`) | Sends one request and gives its response PDU. |
+| `fn walk(&mut self, root: &Oid, mut progress: impl FnMut(usize)) -> Result<Vec<(Oid, Value)>, String>` (`client`, `Session`) | Gives the whole tree under `root`, in order, to its end: GETBULK (v2c, v3) or GETNEXT (v1). |
+| `const DEFAULT_ROOT: [u32; 8] = [1, 3, 6, 1, 4, 1, 32473, 1]` (`mib`) | The default root of the Tap's tree. |
+| `const MIB_TEXT: &str = include_str!("../WBS-TAP-MIB.txt")` (`mib`) | The MIB module (WBS-TAP-MIB.txt). |
+| `fn root() -> Oid` (`mib`) | Gives the root: WBS_SNMP_ROOT (min. 2 arcs), else `DEFAULT_ROOT`. |
+| `type Tree = BTreeMap<Oid, Value>` (`mib`) | The tree: OID → value, in SNMP order. |
+| `struct Is12Obj` (`mib`) | One IS-12 object, as the transmitter lists it. |
+| `struct Is12Dev` (`mib`) | One IS-12 device (a Tap module). |
+| `struct Tally` (`mib`) | One IS-07 tally. |
+| `struct Source` (`mib`) | A MIB received (a source), and its tree when it is re-transmitted. |
+| `struct Inputs<'a>` (`mib`) | All the data of one tree. |
+| `fn tally_state(v: &Json) -> i64` (`mib`) | Gives the state of a tally: 1 off, 2 on (a lamp or key), 3 a value (a number, a word). |
+| `fn build(root: &Oid, i: &Inputs) -> Tree` (`mib`) | Builds the tree from the data, under `root`. |
+| `fn name_of(o: &Oid, root: &Oid) -> Option<String>` (`mib`) | Gives a name that a person reads, for the OIDs that each agent has (MIB-II system, interfaces) and the Tap's own. |
+| `const GET: u8 = 0xa0` (`pdu`) | GetRequest: the value of each object named. |
+| `const GETNEXT: u8 = 0xa1` (`pdu`) | GetNextRequest: the object after each one named. |
+| `const RESPONSE: u8 = 0xa2` (`pdu`) | Response: the answer. |
+| `const SET: u8 = 0xa3` (`pdu`) | SetRequest: write a value (this agent refuses it). |
+| `const GETBULK: u8 = 0xa5` (`pdu`) | GetBulkRequest: many objects after the one named (not in v1). |
+| `const REPORT: u8 = 0xa8` (`pdu`) | Report: a v3 engine tells what is wrong, or its id and time. |
+| `const NO_ERROR: i64 = 0` (`pdu`) | noError. |
+| `const TOO_BIG: i64 = 1` (`pdu`) | tooBig: the answer does not fit in one message. |
+| `const NO_SUCH_NAME: i64 = 2` (`pdu`) | noSuchName: the v1 answer for an object that is not there. |
+| `const GEN_ERR: i64 = 5` (`pdu`) | genErr: any other fault. |
+| `const NOT_WRITABLE: i64 = 17` (`pdu`) | notWritable: the answer to each SET. |
+| `struct Pdu` (`pdu`) | One PDU: its tag, its request id, two numbers and the varbinds. |
+| `fn new(tag: u8, id: i32, binds: Vec<(Oid, Value)>) -> Pdu` (`pdu`, `Pdu`) | Gives a PDU with both numbers 0. |
+| `fn encode(&self) -> Vec<u8>` (`pdu`, `Pdu`) | Writes the PDU as BER. |
+| `fn decode(tag: u8, body: &[u8]) -> Result<Pdu, String>` (`pdu`, `Pdu`) | Reads a PDU from its tag and contents. |
+| `fn community_encode(version: i64, community: &[u8], pdu: &Pdu) -> Vec<u8>` (`pdu`) | Writes a v1 (0) / v2c (1) message: version, community, PDU. |
+| `fn version_of(msg: &[u8]) -> Result<i64, String>` (`pdu`) | Gives the version of a message (0 v1, 1 v2c, 3 v3). |
+| `fn community_decode(msg: &[u8]) -> Result<(i64, Vec<u8>, Pdu), String>` (`pdu`) | Reads a v1 / v2c message: (version, community, PDU). |
+| `const FLAG_AUTH: u8 = 1` (`pdu`) | The message is signed. |
+| `const FLAG_PRIV: u8 = 2` (`pdu`) | The scoped PDU is encrypted. |
+| `const FLAG_REPORTABLE: u8 = 4` (`pdu`) | The other side can answer with a Report. |
+| `struct Usm` (`pdu`) | The UsmSecurityParameters (RFC 3414 §2.4). |
+| `struct V3Out` (`pdu`) | A v3 message laid out: its bytes and where the 12 auth octets are. |
+| `enum Data<'a>` (`pdu`) | The msgData: a plaintext ScopedPDU, or the encrypted ScopedPDU (an OCTET STRING). |
+| `fn scoped_pdu(context_engine: &[u8], pdu: &Pdu) -> Vec<u8>` (`pdu`) | Writes a ScopedPDU: the context engine, an empty context name and the PDU. |
+| `fn v3_encode(msg_id: i32, flags: u8, usm: &Usm, data: Data) -> V3Out` (`pdu`) | Writes a v3 message with the USM parameters and the data. |
+| `struct V3In<'a>` (`pdu`) | A v3 message read: its id, flags, USM parameters (and where its auth octets are), and msgData. |
+| `fn v3_decode(msg: &[u8]) -> Result<V3In<'_>, String>` (`pdu`) | Reads a v3 message. |
+| `fn scoped_decode(b: &[u8]) -> Result<(Vec<u8>, Pdu), String>` (`pdu`) | Reads a ScopedPDU (the plaintext, or the decrypted bytes): (context engine, PDU). |
+| `fn plug()` (`plugin`) | Registers the plugin with the host. |
+| `fn walk(id: u32)` | Walks the MIB `id` in a thread. |
+| `struct SourceCfg` | One MIB that the user added: its link, its name (community or v3 user) and its password. |
+| `struct Walk` | The result of the last walk of one MIB. |
+| `fn current_tree() -> mib::Tree` | Builds the whole transmitted tree now (agent.rs keeps it for 2 s). |
+| `enum Auth` (`usm`) | The authentication protocol. |
+| `fn name(self) -> &'static str` (`usm`, `Auth`) | Gives "MD5" or "SHA". |
+| `fn localized_key(auth: Auth, password: &[u8], engine_id: &[u8]) -> Vec<u8>` (`usm`) | Gives the localized key (RFC 3414 A.2): the password repeated to 1 MB and hashed (Ku), then H(Ku \| engineID \| Ku). |
+| `fn digest(auth: Auth, key: &[u8], msg: &[u8]) -> [u8; 12]` (`usm`) | Gives HMAC-96: the first 12 octets of the HMAC over the whole message (its auth octets are zero for the HMAC). |
+| `fn sign(auth: Auth, key: &[u8], msg: &mut [u8], at: usize)` (`usm`) | Signs a message: its 12 auth octets at `at` become the digest. |
+| `fn verify(auth: Auth, key: &[u8], msg: &[u8], at: usize) -> bool` (`usm`) | True when the digest of a message (its auth octets at `at`) is correct. |
+| `fn encrypt(key: &[u8], boots: u32, time: u32, salt: &[u8; 8], plain: &[u8]) -> Vec<u8>` (`usm`) | Encrypts a scoped PDU. |
+| `fn decrypt(key: &[u8], boots: u32, time: u32, salt: &[u8; 8], enc: &[u8]) -> Vec<u8>` (`usm`) | Decrypts a scoped PDU. |
+| `fn installed() -> bool` | True when SNMP is installed: WBS_SNMP=1 / 0, else tap.json "snmp" (false when it is not there). |
+| `fn serving() -> bool` | True when the transmitter answers: SNMP is installed, TRANSMIT is on, and the install profile serves the network. |
+| `fn community() -> String` | Gives the community of the transmitter. |
+| `fn status(query: &str) -> Json` | Gives the reply of GET /api/snmp: the transmitter, the MIBs and the events, or one page of a tree with `tree=`. |
+| `fn control(body: &Map<String, Json>) -> Result<Json, String>` | Applies POST /api/snmp: add, remove, walk, retransmit, transmit or community. |
+| `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of SNMP (GET /api/plugins): the agent, and one receiver for each MIB. |
+| `fn start()` | Starts the agent on UDP 161 (WBS_SNMP_PORT; 1161 when 161 is refused) and the re-walk thread. |
+
+</details>
+
+### Face
+
+| Export | File | What it is |
+|---|---|---|
+| `class SnmpView` | [web/index.ts](web/index.ts) | The view of the SNMP tab. |
+
+`data-*` handles (the code looks for them): `data-snmp`, `data-snmp-act`, `data-snmp-add`, `data-snmp-list`, `data-snmp-mode`, `data-snmp-msg`, `data-snmp-src`, `data-snmp-tree`.
+
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-rack-break`, `data-rack-group`, `data-rack-units`.
+<!-- /made:hooks -->
+
+## Build with it
+
+<!-- made:build -->
+The crate `wbs-snmp` is a member of the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap), where this repo is `modules/SNMP.WBSps.ca`. It builds there, not alone. Another crate of the workspace uses it with:
+
+```toml
+[dependencies]
+wbs-snmp = { path = "../../SNMP.WBSps.ca/rust" }
+```
+
+The example [rust/src/lib.rs](rust/src/lib.rs):
+
+```rust
+// Ask for one object and answer from a tree of your own. No network, no Tap.
+use wbs_snmp::ber::{Oid, Value};
+use wbs_snmp::{agent, mib::Tree, pdu::{self, Pdu}};
+
+let name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap(); // sysName.0
+let tree = Tree::from([(name.clone(), Value::text("BENCH"))]);
+
+let ask = Pdu::new(pdu::GET, 1, vec![(name, Value::Null)]);
+let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over UDP
+
+let (version, _community, request) = pdu::community_decode(&wire).unwrap();
+let reply = agent::answer(&tree, &request, version == 0);
+assert_eq!(reply.binds[0].1, Value::text("BENCH"));
+```
+
+Build and test:
+
+```sh
+git clone --recurse-submodules https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap && cd Ward-Beck-Audio-Tap
+cargo test -p wbs-snmp
+
+# the face, in the XTM
+git clone --recurse-submodules https://github.com/WardBeckSystems/XTM.WBSps.ca && cd XTM.WBSps.ca
+npm install && npx vite
+```
+<!-- /made:build -->
+
+The crate is a member of the Tap's workspace. In a crate of that workspace:
+
+```toml
+wbs-snmp.workspace = true
+```
+
+This example asks for one object and answers from a tree of its own:
+
+```rust
+use wbs_snmp::ber::{Oid, Value};
+use wbs_snmp::{agent, mib::Tree, pdu::{self, Pdu}};
+
+let name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap(); // sysName.0
+let tree = Tree::from([(name.clone(), Value::text("BENCH"))]);
+
+let ask = Pdu::new(pdu::GET, 1, vec![(name, Value::Null)]);
+let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over UDP
+
+let (version, _community, request) = pdu::community_decode(&wire).unwrap();
+let reply = agent::answer(&tree, &request, version == 0);
+assert_eq!(reply.binds[0].1, Value::text("BENCH"));
+```
+
+Build and test it in the Tap: `cargo test -p wbs-snmp`. The test compiles and runs the example (it is in
+`rust/src/lib.rs`).
+
+## Reuse it
+
+<!-- made:reuse -->
+- **As a Tap plugin**: `wbs-snmp` plugs into the Audio Tap. Put it in the dependencies of `host/`; the host finds its `plug()`. Leave it out, and the Tap runs without it.
+- **As a face**: the XTM mounts this repo as `SNMP.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/views/discovery-view.ts`):
+
+  ```ts
+  import { SnmpView } from '../../SNMP.WBSps.ca/web';
+  ```
+- **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
+<!-- /made:reuse -->
+
+- **The wire format alone**: `ber`, `pdu` and `usm` need no Tap. Use them to read or write SNMP in another program.
+- **A receiver**: `client::Session::open(link, name, password)`, then `walk`, reads a whole MIB.
+- **An agent of your own tree**: `agent::answer` gives the reply to one request over a `mib::Tree`.
+- **In a Tap**: the host calls `wbs_snmp::plug()`. This adds `/api/snmp`. SNMP must be installed (see above).
+
+## Test
+
+<!-- made:test -->
+The tests and the procedure by hand: [TEST.md](TEST.md). From the XTM's folder:
+
+```sh
+node tools/module-test.mjs SNMP.WBSps.ca
+```
+<!-- /made:test -->
 
 ## Receivers: the whole MIB of an agent
 
@@ -54,28 +426,6 @@ until Ward-Beck has its own number. `WBS_SNMP_ROOT` moves it. The MIB module is
 
 The agent builds the tree when someone asks for it, max. once in 2 s. When nobody asks, it does no work.
 
-## Controls
-
-SNMP AGENT:
-
-| Control | What it does |
-|---|---|
-| TRANSMIT | Turns the agent on and off (lit while on) |
-| TREE | Shows the tree that the agent sends, as a module (SNMP TRANSMITTED) |
-| MIB | Saves WBS-TAP-MIB.txt |
-| The screen | `UDP <port> · <community>`, or `OFF`, `PROFILE: NOT SERVED`, `PORT TAKEN`, `NO TAP`, `NOT INSTALLED` |
-| The form | Link, name, password and **Add**: adds a MIB |
-
-One module for each MIB (the name of the device is at its foot):
-
-| Control | What it does |
-|---|---|
-| The head | The link, the security (v2c, v1, v3 SHA+AES …), the user and the state (`WALKING · n`, `n OBJECTS`, `ERROR`, `WAITING`) |
-| RETRANSMIT | A latching key, lit while on: puts the MIB's tree into the transmitter under `wbsRetransmit.<id>`. A re-transmitted MIB is walked again each 5 min. |
-| WALK | Reads the whole MIB again |
-| × | Forgets the MIB (after a confirmation) |
-| The tree | The whole tree (MIB-II names where known), 400 rows at a time while you scroll |
-
 ## Install option
 
 - `tap.json` `"snmp": true` turns it on. `WBS_SNMP=1` / `0` overrides it.
@@ -84,63 +434,6 @@ One module for each MIB (the name of the device is at its foot):
 - Not installed: nothing starts, and nothing listens. `/api/snmp` answers `{"installed": false}`, and the XTM tab
   shows NOT INSTALLED.
 - The install profile still applies: with a profile that serves nothing (listen, local), the agent does not answer.
-
-## API
-
-On the Tap, `localhost:8467`:
-
-```
-GET  /api/snmp                                         {installed, transmit, sources, events}
-GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]    the rows of a walked tree (tap: what the transmitter sends)
-GET  /api/snmp/mib                                     WBS-TAP-MIB (text)
-POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
-                | {"retransmit": {id, on}} | {"transmit": bool} | {"community": text}
-```
-
-| Field | Contents |
-|---|---|
-| `transmit` | `on`, `serving`, `port`, `community`, `root`, `versions`, `requests`, `refused`, `announce` |
-| `sources[]` | `id`, `name`, `link`, `user`, `has_password`, `retransmit`, `state`, `error`, `security`, `objects`, `progress`, `at`, `arc` |
-| `events[]` | `t`, `msg` (max. 100) |
-| `?tree=` reply | `tree`, `name`, `total`, `rows[]` (`oid`, `name`, `type`, `value`), `next` (the `from` of the next page, or null) |
-
-The reply to a `POST` is the `GET` reply. The Tap keeps the settings in `snmp.json` beside its log (`WBS_SNMP_FILE`
-moves it). The file has mode 0600, because it holds the v3 passwords.
-
-## Build with it
-
-The crate is a member of the Tap's workspace. In a crate of that workspace:
-
-```toml
-wbs-snmp.workspace = true
-```
-
-This example asks for one object and answers from a tree of its own:
-
-```rust
-use wbs_snmp::ber::{Oid, Value};
-use wbs_snmp::{agent, mib::Tree, pdu::{self, Pdu}};
-
-let name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap(); // sysName.0
-let tree = Tree::from([(name.clone(), Value::text("BENCH"))]);
-
-let ask = Pdu::new(pdu::GET, 1, vec![(name, Value::Null)]);
-let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over UDP
-
-let (version, _community, request) = pdu::community_decode(&wire).unwrap();
-let reply = agent::answer(&tree, &request, version == 0);
-assert_eq!(reply.binds[0].1, Value::text("BENCH"));
-```
-
-Build and test it in the Tap: `cargo test -p wbs-snmp`. The test compiles and runs the example (it is in
-`rust/src/lib.rs`).
-
-## Reuse it
-
-- **The wire format alone**: `ber`, `pdu` and `usm` need no Tap. Use them to read or write SNMP in another program.
-- **A receiver**: `client::Session::open(link, name, password)`, then `walk`, reads a whole MIB.
-- **An agent of your own tree**: `agent::answer` gives the reply to one request over a `mib::Tree`.
-- **In a Tap**: the host calls `wbs_snmp::plug()`. This adds `/api/snmp`. SNMP must be installed (see above).
 
 ## Files
 
@@ -174,8 +467,6 @@ Where it is mounted:
 - Tap: `modules/SNMP.WBSps.ca` (`rust/` is a workspace member; the host calls `wbs_snmp::plug()`).
 - XTM: `SNMP.WBSps.ca/`. `SnmpView` mounts in `src/views/discovery-view.ts` (bucket page "SNMP"). `css/xtm.css` imports
   `web/snmp.css`.
-
-Test procedure: [TEST.md](TEST.md).
 
 ## Licence
 
