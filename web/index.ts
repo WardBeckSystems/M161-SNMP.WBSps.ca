@@ -60,7 +60,7 @@ export class SnmpView {
         <div class="snmp-mode" data-snmp-mode></div>
         <form class="dv-add snmp-add" data-snmp-add autocomplete="off">
           <input class="snmp-in" name="link" spellcheck="false" placeholder="snmp://host:161" aria-label="The agent's link">
-          <input class="snmp-in" name="name" spellcheck="false" placeholder="name (community or v3 user)" aria-label="Community, or the SNMPv3 user">
+          <input class="snmp-in" name="name" spellcheck="false" placeholder="community / v3 user" aria-label="Community, or the SNMPv3 user">
           <input class="snmp-in" name="password" type="password" placeholder="password (v3; none = v2c)" aria-label="SNMPv3 password">
           <div class="dv-add-row"><button type="submit" class="dv-btn">Add</button></div>
           <div class="snmp-msg" data-snmp-msg></div>

@@ -14,8 +14,8 @@
       "guide": [
         "PUSH TRANSMIT to start the agent.",
         "PUSH TREE to see what it sends.",
-        "SET the link of a device: SNMP://HOST:161.",
-        "SET its community in NAME.",
+        "TYPE the link of a device.",
+        "TYPE its community as the name.",
         "PUSH ADD to read its MIB.",
         "WATCH a new module open for it."
       ]
@@ -49,8 +49,8 @@
       "engine": { "plugin": "snmp", "device": "agent" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH TRANSMIT on SNMP AGENT.",
-        "PUSH TREE on SNMP AGENT.",
+        "PUSH TRANSMIT on the agent module.",
+        "PUSH TREE on the agent module.",
         "WATCH the rows. Each row is one object."
       ]
     }

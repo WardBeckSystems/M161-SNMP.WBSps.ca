@@ -117,8 +117,11 @@ pub fn community_decode(msg: &[u8]) -> Result<(i64, Vec<u8>, Pdu), String> {
 // ---- v3 ----
 
 // The msgFlags bits (RFC 3412).
+/// The message is signed.
 pub const FLAG_AUTH: u8 = 1;
+/// The scoped PDU is encrypted.
 pub const FLAG_PRIV: u8 = 2;
+/// The other side can answer with a Report.
 pub const FLAG_REPORTABLE: u8 = 4;
 
 /// The UsmSecurityParameters (RFC 3414 §2.4). Why: each v3 message carries them.
