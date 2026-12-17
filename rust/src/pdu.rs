@@ -8,18 +8,29 @@
 use crate::ber::{self, Oid, Reader, Value, T_INT, T_OCTETS, T_OID, T_SEQ};
 
 // The PDU tags (RFC 3416).
+/// GetRequest: the value of each object named.
 pub const GET: u8 = 0xa0;
+/// GetNextRequest: the object after each one named.
 pub const GETNEXT: u8 = 0xa1;
+/// Response: the answer.
 pub const RESPONSE: u8 = 0xa2;
+/// SetRequest: write a value (this agent refuses it).
 pub const SET: u8 = 0xa3;
+/// GetBulkRequest: many objects after the one named (not in v1).
 pub const GETBULK: u8 = 0xa5;
+/// Report: a v3 engine tells what is wrong, or its id and time.
 pub const REPORT: u8 = 0xa8;
 
 // The error-status values (RFC 3416).
+/// noError.
 pub const NO_ERROR: i64 = 0;
+/// tooBig: the answer does not fit in one message.
 pub const TOO_BIG: i64 = 1;
+/// noSuchName: the v1 answer for an object that is not there.
 pub const NO_SUCH_NAME: i64 = 2;
+/// genErr: any other fault.
 pub const GEN_ERR: i64 = 5;
+/// notWritable: the answer to each SET.
 pub const NOT_WRITABLE: i64 = 17;
 
 /// One PDU: its tag, its request id, two numbers and the varbinds.

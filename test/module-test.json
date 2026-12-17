@@ -1,0 +1,9 @@
+{
+  "views": [
+    {"view": "discovery", "page": {".snmp-tools": 1}, "text": ["M161"]}
+  ],
+  "rust": {"crates": ["wbs-snmp"]},
+  "api": [
+    {"path": "/api/snmp", "keys": ["installed"]}
+  ]
+}

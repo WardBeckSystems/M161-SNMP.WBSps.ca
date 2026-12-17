@@ -37,6 +37,24 @@
 //!   | {"transmit": bool} | {"community": text}
 //!
 //! The Tap keeps the settings in snmp.json beside the log. The file holds the passwords, so only the user can read it.
+//!
+//! # Build with it
+//!
+//! ```
+//! // Ask for one object and answer from a tree of your own. No network, no Tap.
+//! use wbs_snmp::ber::{Oid, Value};
+//! use wbs_snmp::{agent, mib::Tree, pdu::{self, Pdu}};
+//!
+//! let name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap(); // sysName.0
+//! let tree = Tree::from([(name.clone(), Value::text("BENCH"))]);
+//!
+//! let ask = Pdu::new(pdu::GET, 1, vec![(name, Value::Null)]);
+//! let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over UDP
+//!
+//! let (version, _community, request) = pdu::community_decode(&wire).unwrap();
+//! let reply = agent::answer(&tree, &request, version == 0);
+//! assert_eq!(reply.binds[0].1, Value::text("BENCH"));
+//! ```
 
 pub mod agent;
 pub mod ber;

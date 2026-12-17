@@ -1,0 +1,58 @@
+{
+  "modules": [
+    {
+      "model": "M161",
+      "name": "SNMP Agent",
+      "foot": "SNMP AGENT",
+      "does": "SENDS THE TREE OF THE TAP",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
+      "engine": { "plugin": "snmp", "device": "agent" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH TRANSMIT to start the agent.",
+        "PUSH TREE to see what it sends.",
+        "SET the link of a device: SNMP://HOST:161.",
+        "SET its community in NAME.",
+        "PUSH ADD to read its MIB.",
+        "WATCH a new module open for it."
+      ]
+    },
+    {
+      "model": "M161",
+      "name": "SNMP Receiver",
+      "does": "READS THE WHOLE MIB OF ONE DEVICE",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
+      "engine": { "plugin": "snmp", "device": "mib*" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH WALK to read the whole MIB.",
+        "WATCH OBJECTS. It counts what was read.",
+        "PUSH RETRANSMIT to send this MIB too.",
+        "WATCH RETRANSMIT light. The agent sends this MIB."
+      ]
+    },
+    {
+      "model": "M161",
+      "name": "SNMP Transmitted",
+      "foot": "SNMP TRANSMITTED",
+      "does": "THE TREE THAT THE AGENT SENDS",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SNMP.WBSps.ca", "path": "rust/src", "crate": "wbs-snmp" },
+      "engine": { "plugin": "snmp", "device": "agent" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH TRANSMIT on SNMP AGENT.",
+        "PUSH TREE on SNMP AGENT.",
+        "WATCH the rows. Each row is one object."
+      ]
+    }
+  ]
+}

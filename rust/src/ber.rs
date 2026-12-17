@@ -121,19 +121,33 @@ impl std::str::FromStr for Oid {
 // ---- values ----
 
 // The BER tags of the SNMP value types (RFC 2578, RFC 3416).
+/// INTEGER.
 pub const T_INT: u8 = 0x02;
+/// OCTET STRING.
 pub const T_OCTETS: u8 = 0x04;
+/// NULL: no value (a request).
 pub const T_NULL: u8 = 0x05;
+/// OBJECT IDENTIFIER.
 pub const T_OID: u8 = 0x06;
+/// SEQUENCE.
 pub const T_SEQ: u8 = 0x30;
+/// IpAddress.
 pub const T_IP: u8 = 0x40;
+/// Counter32.
 pub const T_COUNTER32: u8 = 0x41;
+/// Gauge32 (also Unsigned32).
 pub const T_GAUGE32: u8 = 0x42;
+/// TimeTicks: hundredths of a second.
 pub const T_TICKS: u8 = 0x43;
+/// Opaque.
 pub const T_OPAQUE: u8 = 0x44;
+/// Counter64 (not in v1).
 pub const T_COUNTER64: u8 = 0x46;
+/// noSuchObject: the agent does not know the object.
 pub const T_NOSUCHOBJECT: u8 = 0x80;
+/// noSuchInstance: the object has no such instance.
 pub const T_NOSUCHINSTANCE: u8 = 0x81;
+/// endOfMibView: nothing comes after.
 pub const T_ENDOFMIB: u8 = 0x82;
 
 /// The value of a varbind. Why: the receivers read these values and the agent sends them.

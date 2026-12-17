@@ -7,7 +7,7 @@
  * enables the re-transmission of the MIB … everytime a mib is added a new module shows up", "a mib transmitter that is
  * sending the data tree of the whole IS-12 control protocol and tally status"). The TAP does the work (GET / POST
  * /api/snmp, this repo's rust/), and only where the user chose SNMP at install. This file draws the modules and sends
- * the clicks.
+ * the clicks. Each module has the model number M161 (the UDP port of SNMP); the text at its foot tells them apart.
  *
  *   SNMP       TRANSMIT: the TAP's agent (UDP 161, v1 / v2c, read only). It serves the IS-12 tree, the IS-07 tallies
  *              and the re-transmitted MIBs. TREE shows what it sends. MIB saves WBS-TAP-MIB. Below: the form to add a
@@ -51,7 +51,7 @@ export class SnmpView {
   build(): this {
     this.el.innerHTML = `
       <section class="dv-m498 snmp-tools" data-rack-break="page" data-rack-group="SNMP" aria-label="SNMP">
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>SNMP</span></div><div class="wbs-mod-does">AGENT</div>
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M161</span></div><div class="wbs-mod-does">SNMP AGENT</div>
         <div class="snmp-keys">
           <button type="button" class="dv-key" data-snmp="transmit" title="The TAP's agent: the IS-12 tree, the IS-07 tallies and the re-transmitted MIBs">TRANSMIT</button>
           <button type="button" class="dv-key" data-snmp-act="tap" title="What the agent sends, as a tree">TREE</button>
@@ -146,9 +146,9 @@ export class SnmpView {
   }
 
   /** Gives the HTML of one tree module. Why: each MIB and the TREE of the transmitter use the same module. */
-  private module(id: string, top: string, does: string, head: string, keys: string, live: boolean): string {
+  private module(id: string, does: string, head: string, keys: string, live: boolean): string {
     return `<section class="dv-m498 snmp-mib-mod${live ? ' snmp-live' : ''}" data-rack-units="2" style="--rack-units:2" data-snmp-src="${esc(id)}" aria-label="${esc(does)}">
-      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>${esc(top)}</span></div><div class="wbs-mod-does">${esc(does)}</div>
+      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M161</span></div><div class="wbs-mod-does">${esc(does)}</div>
       <div class="snmp-head">${head}</div>${keys}
       <div class="snmp-tree" data-snmp-tree="${esc(id)}"></div>
       <i class="dv-screw dv-screw-bottom"></i>
@@ -193,10 +193,10 @@ export class SnmpView {
         ${KEY('retransmit', 'RETRANSMIT', !!s.retransmit, s.retransmit ? `In the transmitter under ${s.arc}: click to stop` : `Put this MIB into the transmitter, under ${s.arc}`)}
         ${KEY('walk', 'WALK', s.state === 'walking', 'Read the whole tree again')}
         <button type="button" class="dv-x" data-snmp-act="remove" aria-label="Forget ${esc(s.name)}">×</button></div>`;
-      return this.module(String(s.id), 'SNMP', s.name, head, keys, s.state === 'ok');
+      return this.module(String(s.id), s.name, head, keys, s.state === 'ok');
     });
     if (this.showTap) {
-      mods.unshift(this.module('tap', 'SNMP', 'TRANSMITTED', `<div class="snmp-sub">${esc(tx.root)} · IS-12 · IS-07 · MIB-II</div>`, '', !!tx.serving));
+      mods.unshift(this.module('tap', 'SNMP TRANSMITTED', `<div class="snmp-sub">${esc(tx.root)} · IS-12 · IS-07 · MIB-II</div>`, '', !!tx.serving));
     }
     list.innerHTML = mods.join('');
     // Read each tree when it shows for the first time or after a walk. Else, draw it again from the rows read.

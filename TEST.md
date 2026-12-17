@@ -1,14 +1,23 @@
-# Test: SNMP
+# Test: M161 SNMP
 
 ## Automated test
 
-Run this command in the Tap ([Ward-Beck-Audio-Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap)):
+Run this command in the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca)):
 
 ```sh
-cargo test -p wbs-snmp
+node tools/module-test.mjs SNMP.WBSps.ca
 ```
 
-It checks these items:
+The command uses [test/module-test.json](test/module-test.json). It checks these items:
+
+| Check | What it checks |
+|---|---|
+| Links | The links in the documents |
+| `cargo test -p wbs-snmp` | See the list below |
+| The XTM, headless, on DISCOVERY | The SNMP AGENT module on the page, and its model number `M161` |
+| `GET /api/snmp` (only when the Tap answers) | The key `installed` |
+
+`cargo test -p wbs-snmp` (in the [Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap)) checks these items:
 
 | Check | What it checks |
 |---|---|
@@ -18,9 +27,9 @@ It checks these items:
 | `client.rs` | The links: the default port, a port, a path, IPv6, an empty link |
 | `mib.rs` | The layout of the tree: the IS-12 object table, the tally state, a re-transmitted MIB, sysName, the names |
 | `agent.rs` | The agent's GET, GETNEXT, GETBULK, the end of the MIB in v1, and SET |
-| `lib.rs` | The pages of a tree in `GET /api/snmp?tree=` |
+| `lib.rs` | The example of "Build with it" in the README. The pages of a tree in `GET /api/snmp?tree=` |
 
-These checks need no network. The repo has no `test/module-test.json`, so `tools/module-test.mjs` does not test it.
+These checks need no network.
 
 ## Test by hand
 

@@ -1,9 +1,10 @@
-# SNMP.WBSps.ca: SNMP receivers and transmitter
+# M161 SNMP: receivers and transmitter
 
 SNMP.WBSps.ca holds the **SNMP** module of the Ward-Beck Audio Tap: its face (`web/`) and its Tap plugin (`rust/`,
 crate `wbs-snmp`). It is an **install option**: the Tap runs it only where the user chose it.
 
-- The XTM shows it as the **SNMP** tab of the Discovery bay.
+- The XTM shows it as the **SNMP** tab of the Discovery bay. Each module has the model number **M161**: the UDP port of
+  SNMP. The text at the foot tells them apart.
 - The Ward-Beck Audio Tap runs it (`/api/snmp`, crate `wbs-snmp`).
 - The user asked for it (user, 2026-12-12: "I would like a SNMP module … a receiver that runs as a plugin to the tap.
   it can take a link, and name and password and read all the items in the tree. there should be a click button that
@@ -12,6 +13,12 @@ crate `wbs-snmp`). It is an **install option**: the Tap runs it only where the u
   installation option").
 - It started from [LikeDotAudio/APK.plugin.protocol.SNMP](https://github.com/LikeDotAudio/APK.plugin.protocol.SNMP)
   (its OID grammar).
+
+## How to use
+
+SNMP AGENT does two jobs. TRANSMIT lets other equipment read this Tap. The form at its foot adds a device that you want
+to read: type its link and its name, then push Add. A new module opens for that device and shows all that it says. Push
+RETRANSMIT on it to send that tree on with the Tap's own.
 
 ## Receivers: the whole MIB of an agent
 
@@ -49,17 +56,17 @@ The agent builds the tree when someone asks for it, max. once in 2 s. When nobod
 
 ## Controls
 
-The SNMP module (the agent):
+SNMP AGENT:
 
 | Control | What it does |
 |---|---|
 | TRANSMIT | Turns the agent on and off (lit while on) |
-| TREE | Shows the tree that the agent sends, as a module (TRANSMITTED) |
+| TREE | Shows the tree that the agent sends, as a module (SNMP TRANSMITTED) |
 | MIB | Saves WBS-TAP-MIB.txt |
 | The screen | `UDP <port> · <community>`, or `OFF`, `PROFILE: NOT SERVED`, `PORT TAKEN`, `NO TAP`, `NOT INSTALLED` |
 | The form | Link, name, password and **Add**: adds a MIB |
 
-One module for each MIB:
+One module for each MIB (the name of the device is at its foot):
 
 | Control | What it does |
 |---|---|
@@ -100,6 +107,41 @@ POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
 The reply to a `POST` is the `GET` reply. The Tap keeps the settings in `snmp.json` beside its log (`WBS_SNMP_FILE`
 moves it). The file has mode 0600, because it holds the v3 passwords.
 
+## Build with it
+
+The crate is a member of the Tap's workspace. In a crate of that workspace:
+
+```toml
+wbs-snmp.workspace = true
+```
+
+This example asks for one object and answers from a tree of its own:
+
+```rust
+use wbs_snmp::ber::{Oid, Value};
+use wbs_snmp::{agent, mib::Tree, pdu::{self, Pdu}};
+
+let name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap(); // sysName.0
+let tree = Tree::from([(name.clone(), Value::text("BENCH"))]);
+
+let ask = Pdu::new(pdu::GET, 1, vec![(name, Value::Null)]);
+let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over UDP
+
+let (version, _community, request) = pdu::community_decode(&wire).unwrap();
+let reply = agent::answer(&tree, &request, version == 0);
+assert_eq!(reply.binds[0].1, Value::text("BENCH"));
+```
+
+Build and test it in the Tap: `cargo test -p wbs-snmp`. The test compiles and runs the example (it is in
+`rust/src/lib.rs`).
+
+## Reuse it
+
+- **The wire format alone**: `ber`, `pdu` and `usm` need no Tap. Use them to read or write SNMP in another program.
+- **A receiver**: `client::Session::open(link, name, password)`, then `walk`, reads a whole MIB.
+- **An agent of your own tree**: `agent::answer` gives the reply to one request over a `mib::Tree`.
+- **In a Tap**: the host calls `wbs_snmp::plug()`. This adds `/api/snmp`. SNMP must be installed (see above).
+
 ## Files
 
 | File | Job |
@@ -117,8 +159,10 @@ moves it). The file has mode 0600, because it holds the v3 passwords.
 | `rust/src/plugin.rs` | The plugin for the Tap host: the routes, the devices and the start |
 | `rust/build.rs` | Writes the plugin's endpoint catalogue |
 | `rust/WBS-TAP-MIB.txt` | The MIB module of the transmitter |
-| `web/index.ts` | The face: the SNMP module, the form and one module for each MIB |
+| `web/index.ts` | The face (M161): SNMP AGENT, the form and one module for each MIB |
 | `web/snmp.css` | The face's styles |
+| `module.json` | The cards of the modules: what each is, its engine and its guide |
+| `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
 SNMP mirrors the IS-12 tree and the IS-07 tallies, and adds no state of its own to them. It reads them from two
 libraries: `wbs-nmos-model` (the Tap's `utils/nmos-model`: the device model and ids that the IS-12 plugin serves) and
@@ -128,7 +172,7 @@ IS-12 or IS-07 plugins (the Tap's `host/tests/modular.rs`: a plugin depends only
 Where it is mounted:
 
 - Tap: `modules/SNMP.WBSps.ca` (`rust/` is a workspace member; the host calls `wbs_snmp::plug()`).
-- XTM: `SNMP.WBSps.ca/`. `SnmpView` mounts in `src/views/discovery-view.ts` (rack page "SNMP"). `css/xtm.css` imports
+- XTM: `SNMP.WBSps.ca/`. `SnmpView` mounts in `src/views/discovery-view.ts` (bucket page "SNMP"). `css/xtm.css` imports
   `web/snmp.css`.
 
 Test procedure: [TEST.md](TEST.md).
