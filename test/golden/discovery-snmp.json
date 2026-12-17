@@ -1,0 +1,11 @@
+{
+  "view": "discovery-snmp",
+  "modules": [
+    {
+      "model": "M161",
+      "keys": 3,
+      "lit": [],
+      "dm": []
+    }
+  ]
+}
