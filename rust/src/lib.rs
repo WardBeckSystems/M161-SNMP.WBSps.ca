@@ -266,10 +266,12 @@ pub fn start() {
         return;
     }
     let want: u16 = std::env::var("WBS_SNMP_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(161);
-    let bound = std::net::UdpSocket::bind(("0.0.0.0", want)).or_else(|e| {
+    // every interface only where the profile's firewall opens UDP 161 (full, lab: linux/tap-ports.tsv, Tap #83)
+    let ip = wbs_common::profile::bind_ip("snmp", None);
+    let bound = std::net::UdpSocket::bind((ip, want)).or_else(|e| {
         if want == 161 {
             wbs_log::warn("SNMP", &format!("UDP 161: {e}; on 1161 instead (the installer's setcap gives 161)"));
-            std::net::UdpSocket::bind(("0.0.0.0", 1161))
+            std::net::UdpSocket::bind((ip, 1161))
         } else {
             Err(e)
         }
@@ -278,7 +280,7 @@ pub fn start() {
         Ok(sock) => {
             let port = sock.local_addr().map(|a| a.port()).unwrap_or(want);
             agent::PORT.store(port, std::sync::atomic::Ordering::Relaxed);
-            event(format!("transmitter on UDP {port}, root {}", mib::root()));
+            event(format!("transmitter on UDP {ip}:{port}, root {}", mib::root()));
             std::thread::Builder::new().name("snmp-agent".into()).spawn(move || agent::serve(sock)).ok();
         }
         Err(e) => event(format!("transmitter not started: UDP {want}: {e}")),
