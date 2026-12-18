@@ -140,7 +140,7 @@ export class SnmpView {
     const src = t.closest<HTMLElement>('[data-snmp-src]')?.dataset.snmpSrc;
     if (!src || !act) return;
     const s = (this.d?.sources ?? []).find((x: any) => String(x.id) === src);
-    else if (act === 'walk') { this.post({ walk: +src }); this.trees.delete(src); }
+    if (act === 'walk') { this.post({ walk: +src }); this.trees.delete(src); }
     else if (act === 'remove' && confirm(`Forget ${s?.name ?? 'this MIB'}?`)) { this.post({ remove: +src }); this.trees.delete(src); }
   }
 
