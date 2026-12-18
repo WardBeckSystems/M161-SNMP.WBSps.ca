@@ -12,8 +12,8 @@
  *   SNMP       TRANSMIT: the TAP's agent (UDP 161, v1 / v2c, read only). It serves the IS-12 tree, the IS-07 tallies
  *              and the re-transmitted MIBs. TREE shows what it sends. MIB saves WBS-TAP-MIB. Below: the form to add a
  *              MIB (a link, a name, a password: no password = v2c with the name as the community, else SNMPv3).
- *   one module for each MIB: its name, link, security and objects. RETRANSMIT (lit while its tree is in the
- *              transmitter), WALK (read it all again), ×. Its whole tree is below, scrolled, 400 rows at a time.
+ *   one module for each MIB: its name, link, security and objects. WALK (read it all again), ×. Its whole tree is
+ *              below, scrolled, 400 rows at a time. Shown here only: the agent never sends another device's MIB on.
  */
 
 import { ShownTimer } from '../../src/modules/visible-loop';
@@ -130,7 +130,7 @@ export class SnmpView {
     if (box && box.scrollTop + box.clientHeight > box.scrollHeight - 60) this.load(box.dataset.snmpTree!);
   }
 
-  /** Does the click on TRANSMIT, TREE, RETRANSMIT, WALK or ×. Why: the keys of the modules. */
+  /** Does the click on TRANSMIT, TREE, WALK or ×. Why: the keys of the modules. */
   private click(e: Event): void {
     const t = e.target as HTMLElement;
     const k = t.closest<HTMLElement>('[data-snmp]')?.dataset.snmp;
@@ -140,7 +140,6 @@ export class SnmpView {
     const src = t.closest<HTMLElement>('[data-snmp-src]')?.dataset.snmpSrc;
     if (!src || !act) return;
     const s = (this.d?.sources ?? []).find((x: any) => String(x.id) === src);
-    if (act === 'retransmit' && s) this.post({ retransmit: { id: s.id, on: !s.retransmit } });
     else if (act === 'walk') { this.post({ walk: +src }); this.trees.delete(src); }
     else if (act === 'remove' && confirm(`Forget ${s?.name ?? 'this MIB'}?`)) { this.post({ remove: +src }); this.trees.delete(src); }
   }
@@ -190,7 +189,6 @@ export class SnmpView {
         <div class="snmp-sub">${esc(s.security || (s.has_password ? 'v3' : 'v2c'))} · ${esc(s.user || 'public')} · ${esc(st)}</div>
         ${s.error ? `<div class="dv-err snmp-error">${esc(s.error)}</div>` : ''}`;
       const keys = `<div class="snmp-keys snmp-row">
-        ${KEY('retransmit', 'RETRANSMIT', !!s.retransmit, s.retransmit ? `In the transmitter under ${s.arc}: click to stop` : `Put this MIB into the transmitter, under ${s.arc}`)}
         ${KEY('walk', 'WALK', s.state === 'walking', 'Read the whole tree again')}
         <button type="button" class="dv-x" data-snmp-act="remove" aria-label="Forget ${esc(s.name)}">×</button></div>`;
       return this.module(String(s.id), s.name, head, keys, s.state === 'ok');
@@ -236,9 +234,6 @@ export class SnmpView {
     }
     const src = h.closest<HTMLElement>('[data-snmp-src]')?.dataset.snmpSrc;
     const s = (this.d?.sources ?? []).find((x: any) => String(x.id) === src);
-    if (s && d.snmpAct === 'retransmit') {
-      return { module, does, control: `RETRANSMIT ${s.name}`, value: s.retransmit ? 'on' : 'off', range: 'true | false', method: 'POST', path: '/api/snmp', body: { retransmit: { id: s.id, on: !s.retransmit } }, read: '/api/snmp → sources[].retransmit' };
-    }
     if (s && d.snmpAct === 'walk') return { module, does, control: `WALK ${s.name}`, value: s.state, method: 'POST', path: '/api/snmp', body: { walk: s.id }, read: `/api/snmp?tree=${s.id}` };
     return null;
   }

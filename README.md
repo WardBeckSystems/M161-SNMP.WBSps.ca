@@ -60,8 +60,6 @@ Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discover
 
 1. PUSH WALK to read the whole MIB.
 2. WATCH OBJECTS. It counts what was read.
-3. PUSH RETRANSMIT to send this MIB too.
-4. WATCH RETRANSMIT light. The agent sends this MIB.
 
 **M161 SNMP Transmitted**
 
@@ -71,8 +69,9 @@ Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discover
 <!-- /made:use -->
 
 SNMP AGENT does two jobs. TRANSMIT lets other equipment read this Tap. The form at its foot adds a device that you want
-to read: type its link and its name, then push Add. A new module opens for that device and shows all that it says. Push
-RETRANSMIT on it to send that tree on with the Tap's own.
+to read: type its link and its name, then push Add. A new module opens for that device and shows all that it says. It is
+shown here only: the agent never sends another device's MIB on (a protocol passes on only the Tap's own data; another
+device's value goes on only through LOGIC's Scratch blocks).
 
 ## Controls
 
@@ -91,7 +90,6 @@ One module for each MIB (the name of the device is at its foot):
 | Control | What it does |
 |---|---|
 | The head | The link, the security (v2c, v1, v3 SHA+AES …), the user and the state (`WALKING · n`, `n OBJECTS`, `ERROR`, `WAITING`) |
-| RETRANSMIT | A latching key, lit while on: puts the MIB's tree into the transmitter under `wbsRetransmit.<id>`. A re-transmitted MIB is walked again each 5 min. |
 | WALK | Reads the whole MIB again |
 | × | Forgets the MIB (after a confirmation) |
 | The tree | The whole tree (MIB-II names where known), 400 rows at a time while you scroll |
@@ -147,7 +145,7 @@ GET  /api/snmp                                         {installed, transmit, sou
 GET  /api/snmp?tree=<id|tap>[&from=<oid>][&limit=n]    the rows of a walked tree (tap: what the transmitter sends)
 GET  /api/snmp/mib                                     WBS-TAP-MIB (text)
 POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
-                | {"retransmit": {id, on}} | {"transmit": bool} | {"community": text}
+                | {"transmit": bool} | {"community": text}
 ```
 
 | Field | Contents |
@@ -282,7 +280,7 @@ Crate [`wbs-snmp`](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/ma
 | `fn serving() -> bool` | True when the transmitter answers: SNMP is installed, TRANSMIT is on, and the install profile serves the network. |
 | `fn community() -> String` | Gives the community of the transmitter. |
 | `fn status(query: &str) -> Json` | Gives the reply of GET /api/snmp: the transmitter, the MIBs and the events, or one page of a tree with `tree=`. |
-| `fn control(body: &Map<String, Json>) -> Result<Json, String>` | Applies POST /api/snmp: add, remove, walk, retransmit, transmit or community. |
+| `fn control(body: &Map<String, Json>) -> Result<Json, String>` | Applies POST /api/snmp: add, remove, walk, transmit or community (retransmit is refused). |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of SNMP (GET /api/plugins): the agent, and one receiver for each MIB. |
 | `fn start()` | Starts the agent on UDP 161 (WBS_SNMP_PORT; 1161 when 161 is refused) and the re-walk thread. |
 
@@ -418,7 +416,6 @@ default). It answers GET, GETNEXT and GETBULK. SET gets notWritable. It serves:
 | `wbsTap.3.1` | wbsIs12ObjectTable: **the whole IS-12 control tree**, indexed by device and IS-12 oid: role, class id, kind (block / manager / endpoint / parameter / monitor), description, owner, value, path, user label |
 | `wbsTap.4.1` | wbsTallyTable: **each NMOS IS-07 tally**: path, label, group, value, state (off 1 / on 2 / value 3), from, changed |
 | `wbsTap.5.1` | wbsSourceTable: the MIBs received, their state, and if they are re-transmitted |
-| `wbsTap.6.<id>.…` | wbsRetransmit: each re-transmitted MIB, with its own OIDs after its id |
 
 `wbsTap` is `1.3.6.1.4.1.32473.1`. 32473 is IANA's enterprise number for documentation (RFC 5612). The Tap uses it
 until Ward-Beck has its own number. `WBS_SNMP_ROOT` moves it. The MIB module is

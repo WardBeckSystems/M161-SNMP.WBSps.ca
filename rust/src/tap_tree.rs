@@ -7,7 +7,6 @@
 //! `current_tree`; lib.rs re-exports it.
 
 use crate::mib;
-use crate::store::state;
 use serde_json::Value as Json;
 
 /// Gives the name of an IS-12 object kind from its Debug form ("Monitor(\"…\")" → "monitor"), else "object".
@@ -38,10 +37,11 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
     let mut out = Vec::new();
     for p in wbs_plugin::plugins() {
         let name = p.name();
-        if name.contains(['/', '.', ' ']) || name == "params" {
+        // Just the modules: never a protocol, never what other devices said (wbs_plugin::PROTOCOLS).
+        if !wbs_plugin::device_served(name) {
             continue;
         }
-        let eps = p.endpoints();
+        let eps = if wbs_plugin::endpoints_served(name) { p.endpoints() } else { Vec::new() };
         let paths: Vec<(&str, bool, bool)> = eps.iter().map(|e| (e.path.as_str(), e.get, e.post)).collect();
         let uuid = wbs_nmos_model::device_id(&host, name);
         let mut dev = Device::new(name, &uuid, &format!("{host}-{name}"), ver, &paths);
@@ -79,14 +79,10 @@ fn is12_devices() -> Vec<mib::Is12Dev> {
 pub fn current_tree() -> mib::Tree {
     let devices = is12_devices();
     let tallies: Vec<mib::Tally> = wbs_tally::all().into_iter().map(|t| mib::Tally { path: t.path, label: t.label, group: t.group, value: t.value, from: t.from.to_string(), at: t.at }).collect();
-    let sources: Vec<mib::Source> = {
-        let st = state();
-        st.sources.iter().map(|s| {
-            let w = st.walks.get(&s.id).cloned().unwrap_or_default();
-            mib::Source { id: s.id, name: s.name.clone(), link: s.link.clone(), objects: w.tree.len(), state: if w.state.is_empty() { "waiting".into() } else { w.state.into() },
-                          retransmit: s.retransmit, tree: if s.retransmit { (*w.tree).clone() } else { Vec::new() } }
-        }).collect()
-    };
+    // No source: the MIBs read from other agents (and their names and links) are not the Tap's data, so the
+    // transmitted tree never holds them (user, 2026-12-17: "control protocols only pass on real data not data from
+    // others"). They show on the receiver's face only.
+    let sources: Vec<mib::Source> = Vec::new();
     mib::build(&mib::root(), &mib::Inputs {
         host: wbs_sdp::host_name(), version: env!("CARGO_PKG_VERSION").into(), uptime_ticks: (crate::started().elapsed().as_millis() / 10) as u32,
         devices: &devices, tallies: &tallies, sources: &sources,

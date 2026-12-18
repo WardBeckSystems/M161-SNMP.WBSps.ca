@@ -73,7 +73,7 @@ pub(crate) fn state() -> MutexGuard<'static, State> {
         let s = |o: &Json, k: &str| o[k].as_str().unwrap_or("").to_string();
         let sources = v["sources"].as_array().map(|a| a.iter().filter_map(|o| Some(SourceCfg {
             id: o["id"].as_u64()? as u32, name: s(o, "name"), link: s(o, "link"), user: s(o, "user"), password: s(o, "password"),
-            retransmit: o["retransmit"].as_bool().unwrap_or(false),
+            retransmit: false, // removed (lib.rs control): a saved true is not kept
         })).collect()).unwrap_or_default();
         Mutex::new(State {
             transmit: v["transmit"].as_bool().unwrap_or(true),

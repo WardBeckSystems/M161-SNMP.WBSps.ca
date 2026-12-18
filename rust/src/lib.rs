@@ -208,17 +208,10 @@ pub fn control(body: &Map<String, Json>) -> Result<Json, String> {
         agent::stale();
     } else if let Some(id) = body.get("walk").and_then(|v| v.as_u64()) {
         walk(id as u32);
-    } else if let Some(r) = body.get("retransmit") {
-        let id = r.get("id").and_then(|v| v.as_u64()).ok_or("retransmit needs id")? as u32;
-        let on = r.get("on").and_then(|v| v.as_bool()).ok_or("retransmit needs on")?;
-        let mut st = state();
-        let src = st.sources.iter_mut().find(|x| x.id == id).ok_or("no such MIB")?;
-        src.retransmit = on;
-        let name = src.name.clone();
-        save(&st);
-        drop(st);
-        agent::stale();
-        event(format!("{name}: re-transmission {}", if on { "ON" } else { "off" }));
+    } else if body.contains_key("retransmit") {
+        // Another agent's MIB is not the Tap's data: no protocol sends it on (user, 2026-12-17: "control protocols only
+        // pass on real data not data from others"); only LOGIC's Scratch blocks may pass a value on.
+        return Err("retransmit: removed; another device's data goes on only through LOGIC".into());
     } else if let Some(on) = body.get("transmit").and_then(|v| v.as_bool()) {
         let mut st = state();
         st.transmit = on;
