@@ -226,8 +226,8 @@ Crate [`wbs-snmp`](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/ma
 | `const MIB_TEXT: &str = include_str!("../WBS-TAP-MIB.txt")` (`mib`) | The MIB module (WBS-TAP-MIB.txt). |
 | `fn root() -> Oid` (`mib`) | Gives the root: WBS_SNMP_ROOT (min. 2 arcs), else `DEFAULT_ROOT`. |
 | `type Tree = BTreeMap<Oid, Value>` (`mib`) | The tree: OID → value, in SNMP order. |
-| `struct Is12Obj` (`mib`) | One IS-12 object, as the transmitter lists it. |
-| `struct Is12Dev` (`mib`) | One IS-12 device (a Tap module). |
+| `struct Is12Object` (`mib`) | One IS-12 object, as the transmitter lists it. |
+| `struct Is12Device` (`mib`) | One IS-12 device (a Tap module). |
 | `struct Tally` (`mib`) | One IS-07 tally. |
 | `struct Source` (`mib`) | A MIB received (a source), and its tree when it is re-transmitted. |
 | `struct Inputs<'a>` (`mib`) | All the data of one tree. |
@@ -265,7 +265,7 @@ Crate [`wbs-snmp`](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/ma
 | `fn scoped_decode(b: &[u8]) -> Result<(Vec<u8>, Pdu), String>` (`pdu`) | Reads a ScopedPDU (the plaintext, or the decrypted bytes): (context engine, PDU). |
 | `fn plug()` (`plugin`) | Registers the plugin with the host. |
 | `fn walk(id: u32)` | Walks the MIB `id` in a thread. |
-| `struct SourceCfg` | One MIB that the user added: its link, its name (community or v3 user) and its password. |
+| `struct SourceConfiguration` | One MIB that the user added: its link, its name (community or v3 user) and its password. |
 | `struct Walk` | The result of the last walk of one MIB. |
 | `fn current_tree() -> mib::Tree` | Builds the whole transmitted tree now (agent.rs keeps it for 2 s). |
 | `enum Auth` (`usm`) | The authentication protocol. |

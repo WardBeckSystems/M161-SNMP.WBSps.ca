@@ -1,5 +1,5 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The plugin of SNMP for the Tap host: the routes /api/snmp and /api/snmp/mib, the devices and the start (the
+//! The plugin of SNMP (Simple Network Management Protocol) for the Tap host: the routes /api/snmp and /api/snmp/mib, the devices and the start (the
 //! transmitter and the re-walks, only when installed).
 //!
 //! Why a separate file: the connection to the host is one job, apart from the module (lib.rs). The host calls `plug`.
@@ -29,7 +29,7 @@ impl Plugin for Snmp {
         }
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/snmp").then(|| loads_obj(body).and_then(|d| crate::control(&d)).map(|v| json_reply(&v)))
+        (path == "/api/snmp").then(|| loads_obj(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
     }
 }
 

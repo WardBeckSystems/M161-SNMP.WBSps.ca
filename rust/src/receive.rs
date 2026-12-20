@@ -1,7 +1,9 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The receivers: the walk of each MIB in a thread, and the new walk of the re-transmitted MIBs each 5 min.
+//! The receivers: the walk of each MIB (Management Information Base) in a thread, and the new walk of the
+//! re-transmitted MIBs each 5 minutes.
 //!
-//! Why a separate file: the walk threads are one job, apart from the API (lib.rs) and the SNMP session (client.rs).
+//! Why a separate file: the walk threads are one job, apart from the API (Application Programming Interface, lib.rs) and the
+//! SNMP (Simple Network Management Protocol) session (client.rs).
 //! lib.rs calls `walk`, `rewalker` and `default_name`, and re-exports `walk`.
 
 use crate::ber::Oid;
@@ -25,66 +27,70 @@ pub(crate) fn default_name(link: &str) -> String {
 
 /// Walks the MIB `id` in a thread. A MIB that is already walking is not walked again.
 ///
-/// Why: a walk can take up to 3 min. The API must answer at once, and the face shows the progress.
+/// Why: a walk can take up to 3 minutes. The API must answer at once, and the face shows the progress.
 pub fn walk(id: u32) {
-    let cfg = {
+    let configuration = {
         let mut st = state();
-        let Some(c) = st.sources.iter().find(|s| s.id == id).cloned() else { return };
-        let w = st.walks.entry(id).or_default();
-        if w.state == "walking" {
+        let Some(source) = st.sources.iter().find(|source| source.id == id).cloned() else { return };
+        let walked = st.walks.entry(id).or_default();
+        if walked.state == "walking" {
             return;
         }
-        w.state = "walking";
-        w.error.clear();
-        w.progress = 0;
-        c
+        walked.state = "walking";
+        walked.error.clear();
+        walked.progress = 0;
+        source
     };
     std::thread::Builder::new().name(format!("snmp-walk-{id}")).spawn(move || {
-        let t0 = Instant::now();
-        let r = client::Session::open(&cfg.link, &cfg.user, &cfg.password).and_then(|mut s| {
-            let sec = client::describe(&s);
-            s.walk(&Oid(client::ROOT.to_vec()), |n| {
-                if let Some(w) = state().walks.get_mut(&id) {
-                    w.progress = n;
+        let started = Instant::now();
+        let result = client::Session::open(&configuration.link, &configuration.user, &configuration.password).and_then(|mut session| {
+            let security = client::describe(&session);
+            session.walk(&Oid(client::ROOT.to_vec()), |object_count| {
+                if let Some(walked) = state().walks.get_mut(&id) {
+                    walked.progress = object_count;
                 }
             })
-            .map(|t| (sec, t))
+            .map(|tree| (security, tree))
         });
         let mut st = state();
         st.walks.entry(id).or_default().at = now_f64();
-        match r {
-            Ok((sec, tree)) => {
-                let n = tree.len();
+        match result {
+            Ok((security, tree)) => {
+                let object_count = tree.len();
                 // Name the module after the agent's sysName, but only while it has the name it got when added (its host).
-                let sys_name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap_or_default();
-                let named = tree.iter().find(|(o, _)| *o == sys_name).map(|(_, v)| v.show().trim().to_uppercase()).filter(|n| !n.is_empty());
-                if let (Some(nm), Some(src)) = (named, st.sources.iter_mut().find(|s| s.id == id)) {
-                    if src.name == default_name(&src.link) && src.name != nm {
-                        src.name = nm;
+                let system_name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap_or_default();
+                let named = tree
+                    .iter()
+                    .find(|(object_identifier, _)| *object_identifier == system_name)
+                    .map(|(_, value)| value.show().trim().to_uppercase())
+                    .filter(|name| !name.is_empty());
+                if let (Some(agent_name), Some(source)) = (named, st.sources.iter_mut().find(|source| source.id == id)) {
+                    if source.name == default_name(&source.link) && source.name != agent_name {
+                        source.name = agent_name;
                         save(&st);
                     }
                 }
-                let w = st.walks.entry(id).or_default();
-                w.state = "ok";
-                w.security = sec.clone();
-                w.progress = n;
-                w.tree = Arc::new(tree);
+                let walked = st.walks.entry(id).or_default();
+                walked.state = "ok";
+                walked.security = security.clone();
+                walked.progress = object_count;
+                walked.tree = Arc::new(tree);
                 drop(st);
-                event(format!("{}: {n} objects ({sec}, {:.1} s)", cfg.name, t0.elapsed().as_secs_f64()));
+                event(format!("{}: {object_count} objects ({security}, {:.1} s)", configuration.name, started.elapsed().as_secs_f64()));
             }
-            Err(e) => {
-                let w = st.walks.entry(id).or_default();
-                w.state = "error";
-                w.error = e.clone();
+            Err(error) => {
+                let walked = st.walks.entry(id).or_default();
+                walked.state = "error";
+                walked.error = error.clone();
                 drop(st);
-                event(format!("{}: {e}", cfg.name));
+                event(format!("{}: {error}", configuration.name));
             }
         }
         agent::stale();
     }).ok();
 }
 
-/// Each 30 s, walks again each re-transmitted MIB whose last walk is more than 5 min old. It stops at the Tap's stop.
+/// Each 30 seconds, walks again each re-transmitted MIB whose last walk is more than 5 minutes old. It stops at the Tap's stop.
 ///
 /// Why: the transmitter must carry the re-transmitted MIBs with recent values.
 pub(crate) fn rewalker() {
@@ -95,7 +101,12 @@ pub(crate) fn rewalker() {
         }
         let due: Vec<u32> = {
             let st = state();
-            st.sources.iter().filter(|s| s.retransmit).filter(|s| st.walks.get(&s.id).map(|w| w.state != "walking" && now_f64() - w.at > REWALK.as_secs_f64()).unwrap_or(true)).map(|s| s.id).collect()
+            st.sources
+                .iter()
+                .filter(|source| source.retransmit)
+                .filter(|source| st.walks.get(&source.id).map(|walked| walked.state != "walking" && now_f64() - walked.at > REWALK.as_secs_f64()).unwrap_or(true))
+                .map(|source| source.id)
+                .collect()
         };
         due.into_iter().for_each(walk);
     }
