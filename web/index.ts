@@ -53,16 +53,16 @@ export class SnmpView {
       <section class="dv-m498 snmp-tools" data-rack-break="page" data-rack-group="SNMP" aria-label="SNMP">
         <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M161</span></div><div class="wbs-mod-does">SNMP AGENT</div>
         <div class="snmp-keys">
-          <button type="button" class="dv-key" data-snmp="transmit" title="The TAP's agent: the IS-12 tree, the IS-07 tallies and the re-transmitted MIBs">TRANSMIT</button>
-          <button type="button" class="dv-key" data-snmp-act="tap" title="What the agent sends, as a tree">TREE</button>
-          <a class="dv-key snmp-mib" href="${DAEMON}/api/snmp/mib" download="WBS-TAP-MIB.txt" title="The agent's MIB module (WBS-TAP-MIB)">MIB</a>
+          <button type="button" class="wbs-key dv-key" data-snmp="transmit" title="The TAP's agent: the IS-12 tree, the IS-07 tallies and the re-transmitted MIBs">TRANSMIT</button>
+          <button type="button" class="wbs-key dv-key" data-snmp-act="tap" title="What the agent sends, as a tree">TREE</button>
+          <a class="wbs-key dv-key snmp-mib" href="${DAEMON}/api/snmp/mib" download="WBS-TAP-MIB.txt" title="The agent's MIB module (WBS-TAP-MIB)">MIB</a>
         </div>
         <div class="snmp-mode" data-snmp-mode></div>
         <form class="dv-add snmp-add" data-snmp-add autocomplete="off">
           <input class="snmp-in" name="link" spellcheck="false" placeholder="snmp://host:161" aria-label="The agent's link">
           <input class="snmp-in" name="name" spellcheck="false" placeholder="community / v3 user" aria-label="Community, or the SNMPv3 user">
           <input class="snmp-in" name="password" type="password" placeholder="password (v3; none = v2c)" aria-label="SNMPv3 password">
-          <div class="dv-add-row"><button type="submit" class="dv-btn">Add</button></div>
+          <div class="dv-add-row"><button type="submit" class="wbs-key dv-btn">Add</button></div>
           <div class="snmp-msg" data-snmp-msg></div>
         </form>
         <i class="dv-screw dv-screw-bottom"></i>
@@ -179,11 +179,12 @@ export class SnmpView {
     transmitButton.classList.toggle('dv-on', !!transmit.on);
     transmitButton.setAttribute('aria-pressed', String(!!transmit.on));
     this.root.querySelector('[data-snmp-act="tap"]')!.classList.toggle('dv-on', this.showTap);
+    this.root.querySelector('[data-snmp-act="tap"]')!.setAttribute('aria-pressed', String(this.showTap));
     mode.textContent = !transmit.on ? 'OFF' : !transmit.announce ? 'PROFILE: NOT SERVED' : !transmit.port ? 'PORT TAKEN' : `UDP ${transmit.port} · ${transmit.community}`;
     mode.title = `root ${transmit.root} · ${transmit.requests} requests answered · ${transmit.refused} refused`;
 
     const KEY = (act: string, label: string, on: boolean, title: string) =>
-      `<button type="button" class="dv-key${on ? ' dv-on' : ''}" data-snmp-act="${act}" aria-pressed="${on}" title="${escapeHtml(title)}">${label}</button>`;
+      `<button type="button" class="wbs-key dv-key${on ? ' dv-on' : ''}" data-snmp-act="${act}" aria-pressed="${on}" title="${escapeHtml(title)}">${label}</button>`;
     const modules = sources.map((source) => {
       const walkState = source.state === 'walking' ? `WALKING · ${source.progress}` : source.state === 'ok' ? `${source.objects} OBJECTS` : source.state === 'error' ? 'ERROR' : 'WAITING';
       const head = `<div class="snmp-link" title="${escapeHtml(source.link)}">${escapeHtml(source.link)}</div>

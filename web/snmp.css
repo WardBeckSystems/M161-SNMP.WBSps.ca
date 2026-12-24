@@ -25,4 +25,4 @@
 .snmp-o { color: var(--wbs-strip-sub, #444); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snmp-v { overflow-wrap: anywhere; max-height: 4.1em; overflow: hidden; }
 .snmp-hint { opacity: 0.7; padding: 4px 2px; }
-.snmp-tools .dv-btn, .snmp-mib-mod .dv-x { color: var(--wbs-ink, #e6eaee); border-color: currentColor; }
+.snmp-mib-mod .dv-x { color: var(--wbs-ink, #e6eaee); border-color: currentColor; }
