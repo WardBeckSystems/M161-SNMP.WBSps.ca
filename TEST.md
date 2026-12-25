@@ -40,14 +40,14 @@ You need an SNMP agent (for example net-snmp `snmpd`) and the net-snmp tools. In
    and takes the agent's sysName.
 3. Add the agent again with a v3 user and its password. Make sure that the head shows `v3 SHA+AES` (or the security
    that the agent uses). Add it with a wrong password: make sure that the module shows `wrong password (digest)`.
-4. Push RETRANSMIT on a module. Run `snmpwalk -v2c -c public <tap> 1.3.6.1.4.1.32473.1.6`. Make sure that the
-   agent's own OIDs come back under `wbsTap.6.<id>`.
+4. Send `POST /api/snmp {"retransmit": {"id": 1, "on": true}}`. Make sure that the Tap refuses it. The agent never
+   sends the MIB of another device.
 5. Run `snmpwalk -v2c -c public <tap> 1.3.6.1.4.1.32473.1.4`. Make sure that the IS-07 tallies come back. Run
    `snmpget -v1` on `sysName.0`: make sure that it answers. Use a wrong community: make sure that nothing answers.
 6. Load `rust/WBS-TAP-MIB.txt` into net-snmp. Make sure that it names the OIDs
    (`WBS-TAP-MIB::wbsTallyState.1 = INTEGER: on(2)`).
 
-Last test by hand: 2026-12-12, against net-snmp 5.9 `snmpd`. v2c, v3 SHA+AES and v3 MD5 each walked the whole agent
+Last test by hand: 2026-12-12 (before the removal of RETRANSMIT on 2026-12-17), against net-snmp 5.9 `snmpd`. v2c, v3 SHA+AES and v3 MD5 each walked the whole agent
 (29 090 objects in approx. 0.5 s). A wrong password and an unknown user were reported as such. `snmpwalk -v2c` over
 the Tap's transmitter read 102 098 varbinds (45 IS-12 devices, 5 550 IS-12 objects, 5 220 tallies). `snmpget -v1`
 answered, and a wrong community got no answer. A re-transmitted MIB's `sysName` was read back under `wbsTap.6.2`.

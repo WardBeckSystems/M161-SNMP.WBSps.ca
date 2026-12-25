@@ -60,6 +60,8 @@ Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discover
 
 1. PUSH WALK to read the whole MIB.
 2. WATCH OBJECTS. It counts what was read.
+3. TURN the wheel to scroll the tree.
+4. WATCH the rows. Each row is one object.
 
 **M161 SNMP Transmitted**
 
@@ -148,6 +150,9 @@ POST /api/snmp  {"add": {link, name, password}} | {"remove": id} | {"walk": id}
                 | {"transmit": bool} | {"community": text}
 ```
 
+`{"retransmit": …}` gives an error. The user removed this function (2026-12-17): the agent sends only the data of the
+Tap. `sources[].retransmit` is always `false`.
+
 | Field | Contents |
 |---|---|
 | `transmit` | `on`, `serving`, `port`, `community`, `root`, `versions`, `requests`, `refused`, `announce` |
@@ -175,65 +180,65 @@ Crate [`wbs-snmp`](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/ma
 | `static REFUSED: AtomicU64 = AtomicU64::new(0)` (`agent`) | The number of requests refused (v3, a wrong version or community). |
 | `fn tree() -> Arc<Tree>` (`agent`) | Gives the tree now. |
 | `fn stale()` (`agent`) | Forgets the kept tree, so that the next request builds it again. |
-| `fn answer(tree: &Tree, req: &Pdu, v1: bool) -> Pdu` (`agent`) | Gives the answer to one request PDU over `tree`. |
-| `fn serve(sock: UdpSocket)` (`agent`) | Answers the requests on `sock` until the Tap stops. |
+| `fn answer(tree: &Tree, request: &Pdu, version_1: bool) -> Pdu` (`agent`) | Gives the answer to one request PDU (Protocol Data Unit) over `tree`. |
+| `fn serve(socket: UdpSocket)` (`agent`) | Answers the requests on `socket` until the Tap stops. |
 | `struct Oid(pub Vec<u32>)` (`ber`) | An OBJECT IDENTIFIER: its arcs. |
-| `fn starts_with(&self, p: &Oid) -> bool` (`ber`, `Oid`) | True when `p` is a prefix of this OID. |
+| `fn starts_with(&self, prefix: &Oid) -> bool` (`ber`, `Oid`) | True when `prefix` is a prefix of this OID. |
 | `fn child(&self, arcs: &[u32]) -> Oid` (`ber`, `Oid`) | Gives this OID with `arcs` added. |
 | `fn to_ber(&self) -> Vec<u8>` (`ber`, `Oid`) | Gives the X.690 §8.19 contents octets (the first two arcs in one subidentifier). |
-| `fn from_ber(b: &[u8]) -> Result<Oid, String>` (`ber`, `Oid`) | Reads the contents octets of an OID. |
-| `const T_INT: u8 = 0x02` (`ber`) | INTEGER. |
-| `const T_OCTETS: u8 = 0x04` (`ber`) | OCTET STRING. |
-| `const T_NULL: u8 = 0x05` (`ber`) | NULL: no value (a request). |
-| `const T_OID: u8 = 0x06` (`ber`) | OBJECT IDENTIFIER. |
-| `const T_SEQ: u8 = 0x30` (`ber`) | SEQUENCE. |
-| `const T_IP: u8 = 0x40` (`ber`) | IpAddress. |
-| `const T_COUNTER32: u8 = 0x41` (`ber`) | Counter32. |
-| `const T_GAUGE32: u8 = 0x42` (`ber`) | Gauge32 (also Unsigned32). |
-| `const T_TICKS: u8 = 0x43` (`ber`) | TimeTicks: hundredths of a second. |
-| `const T_OPAQUE: u8 = 0x44` (`ber`) | Opaque. |
-| `const T_COUNTER64: u8 = 0x46` (`ber`) | Counter64 (not in v1). |
-| `const T_NOSUCHOBJECT: u8 = 0x80` (`ber`) | noSuchObject: the agent does not know the object. |
-| `const T_NOSUCHINSTANCE: u8 = 0x81` (`ber`) | noSuchInstance: the object has no such instance. |
-| `const T_ENDOFMIB: u8 = 0x82` (`ber`) | endOfMibView: nothing comes after. |
+| `fn from_ber(contents: &[u8]) -> Result<Oid, String>` (`ber`, `Oid`) | Reads the contents octets of an OID. |
+| `const TAG_INTEGER: u8 = 0x02` (`ber`) | INTEGER. |
+| `const TAG_OCTET_STRING: u8 = 0x04` (`ber`) | OCTET STRING. |
+| `const TAG_NULL: u8 = 0x05` (`ber`) | NULL: no value (a request). |
+| `const TAG_OBJECT_IDENTIFIER: u8 = 0x06` (`ber`) | OBJECT IDENTIFIER. |
+| `const TAG_SEQUENCE: u8 = 0x30` (`ber`) | SEQUENCE. |
+| `const TAG_IP_ADDRESS: u8 = 0x40` (`ber`) | IpAddress. |
+| `const TAG_COUNTER32: u8 = 0x41` (`ber`) | Counter32. |
+| `const TAG_GAUGE32: u8 = 0x42` (`ber`) | Gauge32 (also Unsigned32). |
+| `const TAG_TIME_TICKS: u8 = 0x43` (`ber`) | TimeTicks: hundredths of a second. |
+| `const TAG_OPAQUE: u8 = 0x44` (`ber`) | Opaque. |
+| `const TAG_COUNTER64: u8 = 0x46` (`ber`) | Counter64 (not in v1). |
+| `const TAG_NO_SUCH_OBJECT: u8 = 0x80` (`ber`) | noSuchObject: the agent does not know the object. |
+| `const TAG_NO_SUCH_INSTANCE: u8 = 0x81` (`ber`) | noSuchInstance: the object has no such instance. |
+| `const TAG_END_OF_MIB_VIEW: u8 = 0x82` (`ber`) | endOfMibView: nothing comes after. |
 | `enum Value` (`ber`) | The value of a varbind. |
-| `fn text(s: impl AsRef<str>) -> Value` (`ber`, `Value`) | Gives an OCTET STRING of the text. |
-| `fn kind(&self) -> &'static str` (`ber`, `Value`) | Gives the name of the type, as a MIB writes it. |
-| `fn show(&self) -> String` (`ber`, `Value`) | Gives the value as a person reads it: text as text (hex when it is not printable), ticks as d hh:mm:ss. |
+| `fn text(text: impl AsRef<str>) -> Value` (`ber`, `Value`) | Gives an OCTET STRING of the text. |
+| `fn kind(&self) -> &'static str` (`ber`, `Value`) | Gives the name of the type, as a MIB (Management Information Base) writes it. |
+| `fn show(&self) -> String` (`ber`, `Value`) | Gives the value as a person reads it: text as text (hexadecimal when it is not printable), ticks as `d hh:mm:ss`. |
 | `fn is_exception(&self) -> bool` (`ber`, `Value`) | True for an exception (noSuchObject …), not a value. |
-| `fn encode(&self, out: &mut Vec<u8>)` (`ber`, `Value`) | Writes the value as a TLV. |
-| `fn decode(tag: u8, b: &[u8]) -> Result<Value, String>` (`ber`, `Value`) | Reads a value from its tag and contents. |
-| `fn len_bytes(n: usize, out: &mut Vec<u8>)` (`ber`) | Writes a BER length (short form below 128, else long form). |
+| `fn encode(&self, out: &mut Vec<u8>)` (`ber`, `Value`) | Writes the value as a TLV (Type-Length-Value). |
+| `fn decode(tag: u8, contents: &[u8]) -> Result<Value, String>` (`ber`, `Value`) | Reads a value from its tag and contents. |
+| `fn length_bytes(length: usize, out: &mut Vec<u8>)` (`ber`) | Writes a BER length (short form below 128, else long form). |
 | `fn tlv(tag: u8, body: &[u8], out: &mut Vec<u8>)` (`ber`) | Writes a tag, the length and the body. |
-| `fn int_bytes(v: i64) -> Vec<u8>` (`ber`) | Gives the shortest two's-complement octets of `v`. |
-| `fn int_of(b: &[u8]) -> Result<i64, String>` (`ber`) | Reads a BER INTEGER (1 … 8 octets). |
-| `struct Reader<'a>` (`ber`) | A reader over BER: one TLV at a time. |
-| `fn new(b: &'a [u8]) -> Self` (`ber`, `Reader`) | Gives a reader at the start of `b`. |
+| `fn integer_bytes(integer: i64) -> Vec<u8>` (`ber`) | Gives the shortest two's-complement octets of `integer`. |
+| `fn integer_of(contents: &[u8]) -> Result<i64, String>` (`ber`) | Reads a BER INTEGER (1 … 8 octets). |
+| `struct Reader<'bytes>` (`ber`) | A reader over BER: one TLV at a time. |
+| `fn new(bytes: &'bytes [u8]) -> Self` (`ber`, `Reader`) | Gives a reader at the start of `bytes`. |
 | `fn done(&self) -> bool` (`ber`, `Reader`) | True at the end of the buffer. |
-| `fn tlv(&mut self) -> Result<(u8, &'a [u8], std::ops::Range<usize>), String>` (`ber`, `Reader`) | Reads the next TLV: (tag, contents, the span of the whole TLV in the buffer). |
-| `fn expect(&mut self, tag: u8) -> Result<&'a [u8], String>` (`ber`, `Reader`) | Reads the next TLV and checks its tag. |
-| `fn int(&mut self) -> Result<i64, String>` (`ber`, `Reader`) | Reads the next INTEGER. |
+| `fn tlv(&mut self) -> Result<(u8, &'bytes [u8], std::ops::Range<usize>), String>` (`ber`, `Reader`) | Reads the next TLV: (tag, contents, the span of the whole TLV in the buffer). |
+| `fn expect(&mut self, tag: u8) -> Result<&'bytes [u8], String>` (`ber`, `Reader`) | Reads the next TLV and checks its tag. |
+| `fn integer(&mut self) -> Result<i64, String>` (`ber`, `Reader`) | Reads the next INTEGER. |
 | `const ROOT: [u32; 4] = [1, 3, 6, 1]` (`client`) | The top of the tree where a walk starts (all that an agent serves under iso.org.dod.internet). |
-| `const MAX_OBJECTS: usize = 100_000` (`client`) | The max. number of objects from one agent. |
-| `const MAX_WALK: Duration = Duration::from_secs(180)` (`client`) | The max. time of one walk. |
-| `fn address(link: &str) -> Result<SocketAddr, String>` (`client`) | Gives the agent's address from "snmp://host:port", "udp:host:port", "host:port" or "host" (UDP 161 by default). |
+| `const MOST_OBJECTS: usize = 100_000` (`client`) | The most objects from one agent. |
+| `const LONGEST_WALK: Duration = Duration::from_secs(180)` (`client`) | The longest time of one walk. |
+| `fn address(link: &str) -> Result<SocketAddr, String>` (`client`) | Gives the agent's address from "snmp://host:port", "udp:host:port", "host:port" or "host" (UDP (User Datagram Protocol) 161 by default). |
 | `struct Session` (`client`) | A session to one agent: a connected UDP socket and its security. |
-| `fn describe(s: &Session) -> String` (`client`) | Gives the security that the session uses ("v2c", "v1", "v3 SHA+AES" …). |
+| `fn describe(session: &Session) -> String` (`client`) | Gives the security that the session uses ("v2c", "v1", "v3 SHA+AES" …). |
 | `fn open(link: &str, name: &str, password: &str) -> Result<Session, String>` (`client`, `Session`) | Opens a session to the agent at `link`: v2c (or v1) with no password, else SNMPv3. |
-| `fn request(&mut self, mut req: Pdu) -> Result<Pdu, String>` (`client`, `Session`) | Sends one request and gives its response PDU. |
+| `fn request(&mut self, mut request: Pdu) -> Result<Pdu, String>` (`client`, `Session`) | Sends one request and gives its response PDU (Protocol Data Unit). |
 | `fn walk(&mut self, root: &Oid, mut progress: impl FnMut(usize)) -> Result<Vec<(Oid, Value)>, String>` (`client`, `Session`) | Gives the whole tree under `root`, in order, to its end: GETBULK (v2c, v3) or GETNEXT (v1). |
 | `const DEFAULT_ROOT: [u32; 8] = [1, 3, 6, 1, 4, 1, 32473, 1]` (`mib`) | The default root of the Tap's tree. |
-| `const MIB_TEXT: &str = include_str!("../WBS-TAP-MIB.txt")` (`mib`) | The MIB module (WBS-TAP-MIB.txt). |
-| `fn root() -> Oid` (`mib`) | Gives the root: WBS_SNMP_ROOT (min. 2 arcs), else `DEFAULT_ROOT`. |
-| `type Tree = BTreeMap<Oid, Value>` (`mib`) | The tree: OID → value, in SNMP order. |
+| `const MIB_TEXT: &str = include_str!("../WBS-TAP-MIB.txt")` (`mib`) | The MIB (Management Information Base) module (WBS-TAP-MIB.txt). |
+| `fn root() -> Oid` (`mib`) | Gives the root: WBS_SNMP_ROOT (at least 2 arcs), else `DEFAULT_ROOT`. |
+| `type Tree = BTreeMap<Oid, Value>` (`mib`) | The tree: OID (Object Identifier) → value, in SNMP order. |
 | `struct Is12Object` (`mib`) | One IS-12 object, as the transmitter lists it. |
 | `struct Is12Device` (`mib`) | One IS-12 device (a Tap module). |
 | `struct Tally` (`mib`) | One IS-07 tally. |
 | `struct Source` (`mib`) | A MIB received (a source), and its tree when it is re-transmitted. |
 | `struct Inputs<'a>` (`mib`) | All the data of one tree. |
-| `fn tally_state(v: &Json) -> i64` (`mib`) | Gives the state of a tally: 1 off, 2 on (a lamp or key), 3 a value (a number, a word). |
-| `fn build(root: &Oid, i: &Inputs) -> Tree` (`mib`) | Builds the tree from the data, under `root`. |
-| `fn name_of(o: &Oid, root: &Oid) -> Option<String>` (`mib`) | Gives a name that a person reads, for the OIDs that each agent has (MIB-II system, interfaces) and the Tap's own. |
+| `fn tally_state(value: &Json) -> i64` (`mib`) | Gives the state of a tally: 1 off, 2 on (a lamp or key), 3 a value (a number, a word). |
+| `fn build(root: &Oid, inputs: &Inputs) -> Tree` (`mib`) | Builds the tree from the data, under `root`. |
+| `fn name_of(object_identifier: &Oid, root: &Oid) -> Option<String>` (`mib`) | Gives a name that a person reads, for the OIDs that each agent has (MIB-II system, interfaces) and the Tap's own. |
 | `const GET: u8 = 0xa0` (`pdu`) | GetRequest: the value of each object named. |
 | `const GETNEXT: u8 = 0xa1` (`pdu`) | GetNextRequest: the object after each one named. |
 | `const RESPONSE: u8 = 0xa2` (`pdu`) | Response: the answer. |
@@ -243,44 +248,44 @@ Crate [`wbs-snmp`](https://github.com/WardBeckSystems/M161-SNMP.WBSps.ca/tree/ma
 | `const NO_ERROR: i64 = 0` (`pdu`) | noError. |
 | `const TOO_BIG: i64 = 1` (`pdu`) | tooBig: the answer does not fit in one message. |
 | `const NO_SUCH_NAME: i64 = 2` (`pdu`) | noSuchName: the v1 answer for an object that is not there. |
-| `const GEN_ERR: i64 = 5` (`pdu`) | genErr: any other fault. |
+| `const GENERAL_ERROR: i64 = 5` (`pdu`) | `genErr`: any other fault. |
 | `const NOT_WRITABLE: i64 = 17` (`pdu`) | notWritable: the answer to each SET. |
-| `struct Pdu` (`pdu`) | One PDU: its tag, its request id, two numbers and the varbinds. |
+| `struct Pdu` (`pdu`) | One PDU: its tag, its request identifier, two numbers and the varbinds (variable bindings). |
 | `fn new(tag: u8, id: i32, binds: Vec<(Oid, Value)>) -> Pdu` (`pdu`, `Pdu`) | Gives a PDU with both numbers 0. |
 | `fn encode(&self) -> Vec<u8>` (`pdu`, `Pdu`) | Writes the PDU as BER. |
 | `fn decode(tag: u8, body: &[u8]) -> Result<Pdu, String>` (`pdu`, `Pdu`) | Reads a PDU from its tag and contents. |
 | `fn community_encode(version: i64, community: &[u8], pdu: &Pdu) -> Vec<u8>` (`pdu`) | Writes a v1 (0) / v2c (1) message: version, community, PDU. |
-| `fn version_of(msg: &[u8]) -> Result<i64, String>` (`pdu`) | Gives the version of a message (0 v1, 1 v2c, 3 v3). |
-| `fn community_decode(msg: &[u8]) -> Result<(i64, Vec<u8>, Pdu), String>` (`pdu`) | Reads a v1 / v2c message: (version, community, PDU). |
-| `const FLAG_AUTH: u8 = 1` (`pdu`) | The message is signed. |
+| `fn version_of(message: &[u8]) -> Result<i64, String>` (`pdu`) | Gives the version of a message (0 v1, 1 v2c, 3 v3). |
+| `fn community_decode(message: &[u8]) -> Result<(i64, Vec<u8>, Pdu), String>` (`pdu`) | Reads a v1 / v2c message: (version, community, PDU). |
+| `const FLAG_AUTHENTICATION: u8 = 1` (`pdu`) | The message is signed. |
 | `const FLAG_PRIV: u8 = 2` (`pdu`) | The scoped PDU is encrypted. |
 | `const FLAG_REPORTABLE: u8 = 4` (`pdu`) | The other side can answer with a Report. |
 | `struct Usm` (`pdu`) | The UsmSecurityParameters (RFC 3414 §2.4). |
-| `struct V3Out` (`pdu`) | A v3 message laid out: its bytes and where the 12 auth octets are. |
+| `struct V3Out` (`pdu`) | A v3 message laid out: its bytes and where the 12 authentication octets are. |
 | `enum Data<'a>` (`pdu`) | The msgData: a plaintext ScopedPDU, or the encrypted ScopedPDU (an OCTET STRING). |
 | `fn scoped_pdu(context_engine: &[u8], pdu: &Pdu) -> Vec<u8>` (`pdu`) | Writes a ScopedPDU: the context engine, an empty context name and the PDU. |
-| `fn v3_encode(msg_id: i32, flags: u8, usm: &Usm, data: Data) -> V3Out` (`pdu`) | Writes a v3 message with the USM parameters and the data. |
-| `struct V3In<'a>` (`pdu`) | A v3 message read: its id, flags, USM parameters (and where its auth octets are), and msgData. |
-| `fn v3_decode(msg: &[u8]) -> Result<V3In<'_>, String>` (`pdu`) | Reads a v3 message. |
-| `fn scoped_decode(b: &[u8]) -> Result<(Vec<u8>, Pdu), String>` (`pdu`) | Reads a ScopedPDU (the plaintext, or the decrypted bytes): (context engine, PDU). |
+| `fn version_3_encode(message_id: i32, flags: u8, usm: &Usm, data: Data) -> V3Out` (`pdu`) | Writes a v3 message with the USM (User-based Security Model) parameters and the data. |
+| `struct V3In<'a>` (`pdu`) | A v3 message read: its identifier, flags, USM parameters (and where its authentication octets are), and msgData. |
+| `fn version_3_decode(message: &[u8]) -> Result<V3In<'_>, String>` (`pdu`) | Reads a v3 message. |
+| `fn scoped_decode(scoped: &[u8]) -> Result<(Vec<u8>, Pdu), String>` (`pdu`) | Reads a ScopedPDU (the plaintext, or the decrypted bytes): (context engine, PDU). |
 | `fn plug()` (`plugin`) | Registers the plugin with the host. |
 | `fn walk(id: u32)` | Walks the MIB `id` in a thread. |
-| `struct SourceConfiguration` | One MIB that the user added: its link, its name (community or v3 user) and its password. |
+| `struct SourceConfiguration` | One MIB (Management Information Base) that the user added: its link, its name (community or v3 user) and its password. |
 | `struct Walk` | The result of the last walk of one MIB. |
-| `fn current_tree() -> mib::Tree` | Builds the whole transmitted tree now (agent.rs keeps it for 2 s). |
-| `enum Auth` (`usm`) | The authentication protocol. |
-| `fn name(self) -> &'static str` (`usm`, `Auth`) | Gives "MD5" or "SHA". |
-| `fn localized_key(auth: Auth, password: &[u8], engine_id: &[u8]) -> Vec<u8>` (`usm`) | Gives the localized key (RFC 3414 A.2): the password repeated to 1 MB and hashed (Ku), then H(Ku \| engineID \| Ku). |
-| `fn digest(auth: Auth, key: &[u8], msg: &[u8]) -> [u8; 12]` (`usm`) | Gives HMAC-96: the first 12 octets of the HMAC over the whole message (its auth octets are zero for the HMAC). |
-| `fn sign(auth: Auth, key: &[u8], msg: &mut [u8], at: usize)` (`usm`) | Signs a message: its 12 auth octets at `at` become the digest. |
-| `fn verify(auth: Auth, key: &[u8], msg: &[u8], at: usize) -> bool` (`usm`) | True when the digest of a message (its auth octets at `at`) is correct. |
-| `fn encrypt(key: &[u8], boots: u32, time: u32, salt: &[u8; 8], plain: &[u8]) -> Vec<u8>` (`usm`) | Encrypts a scoped PDU. |
-| `fn decrypt(key: &[u8], boots: u32, time: u32, salt: &[u8; 8], enc: &[u8]) -> Vec<u8>` (`usm`) | Decrypts a scoped PDU. |
+| `fn current_tree() -> mib::Tree` | Builds the whole transmitted tree now (agent.rs keeps it for 2 seconds). |
+| `enum AuthenticationProtocol` (`usm`) | The authentication protocol. |
+| `fn name(self) -> &'static str` (`usm`, `AuthenticationProtocol`) | Gives "MD5" or "SHA". |
+| `fn localized_key(protocol: AuthenticationProtocol, password: &[u8], engine_id: &[u8]) -> Vec<u8>` (`usm`) | Gives the localized key (RFC 3414 A.2): the password repeated to 1 megabyte and hashed (`Ku`), then `H(Ku \| engineID \| Ku)`. |
+| `fn digest(protocol: AuthenticationProtocol, key: &[u8], message: &[u8]) -> [u8; 12]` (`usm`) | Gives HMAC-96: the first 12 octets of the HMAC over the whole message (its authentication octets are zero for the HMAC). |
+| `fn sign(protocol: AuthenticationProtocol, key: &[u8], message: &mut [u8], at: usize)` (`usm`) | Signs a message: its 12 authentication octets at `at` become the digest. |
+| `fn verify(protocol: AuthenticationProtocol, key: &[u8], message: &[u8], at: usize) -> bool` (`usm`) | True when the digest of a message (its authentication octets at `at`) is correct. |
+| `fn encrypt(key: &[u8], boots: u32, time: u32, salt: &[u8; 8], plain: &[u8]) -> Vec<u8>` (`usm`) | Encrypts a scoped PDU (Protocol Data Unit). |
+| `fn decrypt(key: &[u8], boots: u32, time: u32, salt: &[u8; 8], encrypted: &[u8]) -> Vec<u8>` (`usm`) | Decrypts a scoped PDU. |
 | `fn installed() -> bool` | True when SNMP is installed: WBS_SNMP=1 / 0, else tap.json "snmp" (false when it is not there). |
 | `fn serving() -> bool` | True when the transmitter answers: SNMP is installed, TRANSMIT is on, and the install profile serves the network. |
 | `fn community() -> String` | Gives the community of the transmitter. |
 | `fn status(query: &str) -> Json` | Gives the reply of GET /api/snmp: the transmitter, the MIBs and the events, or one page of a tree with `tree=`. |
-| `fn control(body: &Map<String, Json>) -> Result<Json, String>` | Applies POST /api/snmp: add, remove, walk, transmit or community (retransmit is refused). |
+| `fn control(body: &Map<String, Json>) -> Result<Json, String>` | Applies POST /api/snmp: add, remove, walk, retransmit, transmit or community. |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Gives the devices of SNMP (GET /api/plugins): the agent, and one receiver for each MIB. |
 | `fn start()` | Starts the agent on UDP 161 (WBS_SNMP_PORT; 1161 when 161 is refused) and the re-walk thread. |
 
@@ -317,8 +322,8 @@ use wbs_snmp::{agent, mib::Tree, pdu::{self, Pdu}};
 let name: Oid = "1.3.6.1.2.1.1.5.0".parse().unwrap(); // sysName.0
 let tree = Tree::from([(name.clone(), Value::text("BENCH"))]);
 
-let ask = Pdu::new(pdu::GET, 1, vec![(name, Value::Null)]);
-let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over UDP
+let ask = Pdu::new(pdu::GET, 1, [(name, Value::Null)].into());
+let wire = pdu::community_encode(1, b"public", &ask); // v2c: send these bytes over the network
 
 let (version, _community, request) = pdu::community_decode(&wire).unwrap();
 let reply = agent::answer(&tree, &request, version == 0);
@@ -464,6 +469,22 @@ Where it is mounted:
 - Tap: `modules/SNMP.WBSps.ca` (`rust/` is a workspace member; the host calls `wbs_snmp::plug()`).
 - XTM: `SNMP.WBSps.ca/`. `SnmpView` mounts in `src/views/discovery-view.ts` (bucket page "SNMP"). `css/xtm.css` imports
   `web/snmp.css`.
+
+## MIDI (Musical Instrument Digital Interface) 2.0
+
+See [midi/README.md](midi/README.md) and `midi/profile.json`. The profile is a draft and a generator writes it. The module publishes no MIDI 2.0 parameter.
+
+## Install and deploy
+
+SNMP is an install option (see "Install option"). The plugin is part of the Audio Tap (`modules/SNMP.WBSps.ca`).
+To build it from the source:
+
+1. Get [Ward-Beck-Audio-Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap).
+2. In the Tap, run `git submodule update --init Generators PTP Watermark modules`.
+3. Run `cargo build --release`.
+4. On Linux, run `linux/install.sh --snmp` to install your build as a user service.
+
+The face ships with the XTM. The owner of the site deploys it with `python3 deploy.py` in the XTM.
 
 ## Licence
 
