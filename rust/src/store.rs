@@ -7,6 +7,8 @@
 use crate::ber::{Oid, Value};
 use serde_json::{json, Value as Json};
 use std::collections::{HashMap, VecDeque};
+use std::io::Write;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use wbs_common::now_f64;
 
@@ -69,6 +71,8 @@ fn save_path() -> std::path::PathBuf {
 pub(crate) fn state() -> MutexGuard<'static, State> {
     static STATE: OnceLock<Mutex<State>> = OnceLock::new();
     STATE.get_or_init(|| {
+        // Why: a snmp.json of an earlier version can have the default file mode, and it holds the passwords.
+        restrict(&save_path());
         let saved: Json = std::fs::read_to_string(save_path()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Json::Null);
         let text_of = |object: &Json, key: &str| object[key].as_str().unwrap_or("").to_string();
         let sources = saved["sources"].as_array().map(|list| list.iter().filter_map(|entry| Some(SourceConfiguration {
@@ -87,7 +91,7 @@ pub(crate) fn state() -> MutexGuard<'static, State> {
     .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Writes the settings and the MIBs (passwords too) to snmp.json, with mode 0600 on Unix.
+/// Writes the settings and the MIBs (passwords too) to snmp.json, which has mode 0600 on Unix from its creation.
 ///
 /// Why: the MIBs must stay after a restart. The file holds the v3 passwords, so only the user can read it.
 pub(crate) fn save(st: &State) {
@@ -98,15 +102,42 @@ pub(crate) fn save(st: &State) {
         .collect();
     let saved = json!({"transmit": st.transmit, "community": st.community, "sources": sources});
     let path = save_path();
-    if let Err(error) = std::fs::write(&path, serde_json::to_string_pretty(&saved).unwrap_or_default()) {
+    if let Err(error) = write_private(&path, &serde_json::to_string_pretty(&saved).unwrap_or_default()) {
         wbs_log::warn("SNMP", &format!("save {}: {error}", path.display()));
-        return;
     }
+}
+
+/// Lets only the owner read and write `path` (mode 0600). Why: snmp.json holds the v3 passwords. Windows has no
+/// file mode: there the folder of the user's profile keeps other users out.
+fn restrict(path: &Path) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
     }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
+/// Writes `contents` to a new file that only the owner can read, then puts it in the place of `path`.
+///
+/// Why: the passwords must not be readable by another user at any moment, also not between a write and a change of the
+/// mode; and a stop in the middle of a write keeps the old file.
+fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
+    let temporary = path.with_extension("json.new");
+    // Why: `create_new` gives the mode only to a new file, so a file left by a stopped write must go first.
+    let _ = std::fs::remove_file(&temporary);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temporary)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&temporary, path)
 }
 
 /// Writes an event to the Tap log and to the event list (at most 100).
@@ -118,5 +149,40 @@ pub(crate) fn event(message: String) {
     st.events.push_back((now_f64(), message));
     while st.events.len() > EVENTS {
         st.events.pop_front();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn mode_of(path: &Path) -> u32 {
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    fn set_mode(path: &Path, mode: u32) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn the_settings_file_is_for_the_owner_only() {
+        let folder = std::env::temp_dir().join(format!("wbs-snmp-store-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("snmp.json");
+        // A file of an earlier version: everyone can read it.
+        std::fs::write(&path, "old").unwrap();
+        set_mode(&path, 0o644);
+        restrict(&path);
+        assert_eq!(mode_of(&path), 0o600);
+        // A temporary file left by a stopped write must not give its mode to the new file.
+        let temporary = path.with_extension("json.new");
+        std::fs::write(&temporary, "left").unwrap();
+        set_mode(&temporary, 0o644);
+        set_mode(&path, 0o644);
+        write_private(&path, "new").unwrap();
+        assert_eq!((mode_of(&path), std::fs::read_to_string(&path).unwrap().as_str()), (0o600, "new"));
+        assert!(!temporary.exists());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
