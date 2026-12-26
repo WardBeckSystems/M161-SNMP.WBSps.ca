@@ -56,3 +56,11 @@ Last test by hand: 2026-12-12 (before the removal of RETRANSMIT on 2026-12-17), 
 the Tap's transmitter read 102 098 varbinds (45 IS-12 devices, 5 550 IS-12 objects, 5 220 tallies). `snmpget -v1`
 answered, and a wrong community got no answer. A re-transmitted MIB's `sysName` was read back under `wbsTap.6.2`.
 net-snmp loaded `WBS-TAP-MIB` and named what the Tap sends. Each MIB module took the agent's sysName (`BENCH-AGENT`).
+
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
