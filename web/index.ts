@@ -20,6 +20,7 @@ import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { tapBase } from '../../src/core/tap-base';
 import { ask } from '../../src/app/ask';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /** The address of the Tap. Why: the Tap runs SNMP and its API (Application Programming Interface). */
 const DAEMON = tapBase();
@@ -28,9 +29,6 @@ const POLL_MILLISECONDS = 2000;
 /** The rows read in one page of a tree. Why: a tree can have 100 000 rows; the face reads them as the user scrolls. */
 const PAGE = 400;
 
-/** Escapes text for HTML (HyperText Markup Language). Why: names, links and values come from the network and go into innerHTML. */
-const escapeHtml = (text: unknown) =>
-  String(text ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 
 /** One row of a tree (GET /api/snmp?tree=). */
 interface Row { oid: string; name: string | null; type: string; value: string }
@@ -145,12 +143,12 @@ export class SnmpView {
     else if (act === 'remove') void ask(`Forget ${source?.name ?? 'this MIB'}?`, 'FORGET').then((yes) => { if (yes) { this.post({ remove: +sourceId }); this.trees.delete(sourceId); } });
   }
 
-  /** Gives the HTML of one tree module. Why: each MIB and the TREE of the transmitter use the same module. */
+  /** Gives the HTML (HyperText Markup Language) of one tree module. Why: each MIB and the TREE of the transmitter use the same module. */
   private module(id: string, does: string, head: string, keys: string, live: boolean): string {
-    return `<section class="dv-m498 snmp-mib-mod${live ? ' snmp-live' : ''}" data-rack-units="2" style="--rack-units:2" data-snmp-src="${escapeHtml(id)}" aria-label="${escapeHtml(does)}">
-      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M161</span></div><div class="wbs-mod-does">${escapeHtml(does)}</div>
+    return `<section class="dv-m498 snmp-mib-mod${live ? ' snmp-live' : ''}" data-rack-units="2" style="--rack-units:2" data-snmp-src="${escapeMarkup(id)}" aria-label="${escapeMarkup(does)}">
+      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>M161</span></div><div class="wbs-mod-does">${escapeMarkup(does)}</div>
       <div class="snmp-head">${head}</div>${keys}
-      <div class="snmp-tree" data-snmp-tree="${escapeHtml(id)}"></div>
+      <div class="snmp-tree" data-snmp-tree="${escapeMarkup(id)}"></div>
       <i class="dv-screw dv-screw-bottom"></i>
     </section>`;
   }
@@ -185,19 +183,19 @@ export class SnmpView {
     mode.title = `root ${transmit.root} · ${transmit.requests} requests answered · ${transmit.refused} refused`;
 
     const KEY = (act: string, label: string, on: boolean, title: string) =>
-      `<button type="button" class="wbs-key dv-key${on ? ' dv-on' : ''}" data-snmp-act="${act}" aria-pressed="${on}" title="${escapeHtml(title)}">${label}</button>`;
+      `<button type="button" class="wbs-key dv-key${on ? ' dv-on' : ''}" data-snmp-act="${act}" aria-pressed="${on}" title="${escapeMarkup(title)}">${label}</button>`;
     const modules = sources.map((source) => {
       const walkState = source.state === 'walking' ? `WALKING · ${source.progress}` : source.state === 'ok' ? `${source.objects} OBJECTS` : source.state === 'error' ? 'ERROR' : 'WAITING';
-      const head = `<div class="snmp-link" title="${escapeHtml(source.link)}">${escapeHtml(source.link)}</div>
-        <div class="snmp-sub">${escapeHtml(source.security || (source.has_password ? 'v3' : 'v2c'))} · ${escapeHtml(source.user || 'public')} · ${escapeHtml(walkState)}</div>
-        ${source.error ? `<div class="dv-err snmp-error">${escapeHtml(source.error)}</div>` : ''}`;
+      const head = `<div class="snmp-link" title="${escapeMarkup(source.link)}">${escapeMarkup(source.link)}</div>
+        <div class="snmp-sub">${escapeMarkup(source.security || (source.has_password ? 'v3' : 'v2c'))} · ${escapeMarkup(source.user || 'public')} · ${escapeMarkup(walkState)}</div>
+        ${source.error ? `<div class="dv-err snmp-error">${escapeMarkup(source.error)}</div>` : ''}`;
       const keys = `<div class="snmp-keys snmp-row">
         ${KEY('walk', 'WALK', source.state === 'walking', 'Read the whole tree again')}
-        <button type="button" class="dv-x" data-snmp-act="remove" aria-label="Forget ${escapeHtml(source.name)}">×</button></div>`;
+        <button type="button" class="dv-x" data-snmp-act="remove" aria-label="Forget ${escapeMarkup(source.name)}">×</button></div>`;
       return this.module(String(source.id), source.name, head, keys, source.state === 'ok');
     });
     if (this.showTap) {
-      modules.unshift(this.module('tap', 'SNMP TRANSMITTED', `<div class="snmp-sub">${escapeHtml(transmit.root)} · IS-12 · IS-07 · MIB-II</div>`, '', !!transmit.serving));
+      modules.unshift(this.module('tap', 'SNMP TRANSMITTED', `<div class="snmp-sub">${escapeMarkup(transmit.root)} · IS-12 · IS-07 · MIB-II</div>`, '', !!transmit.serving));
     }
     list.innerHTML = modules.join('');
     // Read each tree when it shows for the first time or after a walk. Else, draw it again from the rows read.
@@ -220,7 +218,7 @@ export class SnmpView {
     if (!tree?.rows.length && state === 'error') { box.innerHTML = '<div class="snmp-hint">Nothing read</div>'; return; }
     if (!tree || (!tree.rows.length && tree.loading) || !tree.rows.length) { box.innerHTML = `<div class="snmp-hint">${state === 'walking' ? 'Walking…' : 'Reading…'}</div>`; return; }
     const top = box.scrollTop;
-    box.innerHTML = tree.rows.map((row) => `<div class="snmp-r" title="${escapeHtml(`${row.oid} · ${row.type}`)}"><span class="snmp-o">${escapeHtml(row.name ?? row.oid)}</span><span class="snmp-v">${escapeHtml(row.value)}</span></div>`).join('')
+    box.innerHTML = tree.rows.map((row) => `<div class="snmp-r" title="${escapeMarkup(`${row.oid} · ${row.type}`)}"><span class="snmp-o">${escapeMarkup(row.name ?? row.oid)}</span><span class="snmp-v">${escapeMarkup(row.value)}</span></div>`).join('')
       + (tree.next ? `<div class="snmp-hint">${tree.rows.length} of ${tree.total} · scroll for more</div>` : '');
     box.scrollTop = top;
   }
