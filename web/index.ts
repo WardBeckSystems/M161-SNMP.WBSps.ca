@@ -19,6 +19,7 @@
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { tapBase } from '../../src/core/tap-base';
+import { ask } from '../../src/app/ask';
 
 /** The address of the Tap. Why: the Tap runs SNMP and its API (Application Programming Interface). */
 const DAEMON = tapBase();
@@ -141,7 +142,7 @@ export class SnmpView {
     if (!sourceId || !act) return;
     const source = (this.reply?.sources ?? []).find((candidate: any) => String(candidate.id) === sourceId);
     if (act === 'walk') { this.post({ walk: +sourceId }); this.trees.delete(sourceId); }
-    else if (act === 'remove' && confirm(`Forget ${source?.name ?? 'this MIB'}?`)) { this.post({ remove: +sourceId }); this.trees.delete(sourceId); }
+    else if (act === 'remove') void ask(`Forget ${source?.name ?? 'this MIB'}?`, 'FORGET').then((yes) => { if (yes) { this.post({ remove: +sourceId }); this.trees.delete(sourceId); } });
   }
 
   /** Gives the HTML of one tree module. Why: each MIB and the TREE of the transmitter use the same module. */
