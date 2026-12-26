@@ -431,8 +431,9 @@ The agent builds the tree when someone asks for it, max. once in 2 s. When nobod
 ## Install option
 
 - `tap.json` `"snmp": true` turns it on. `WBS_SNMP=1` / `0` overrides it.
-- Linux / macOS: `install.sh --snmp` / `--no-snmp`. Windows: `install.ps1 -Snmp` / `-NoSnmp`. A new install asks. An
-  upgrade keeps the choice.
+- Linux / macOS: `install.sh --snmp` / `--no-snmp`. A new install asks. An upgrade keeps the choice.
+- Windows: the DOS release has no installer. Set `WBS_SNMP=1` before `WARD-BECK-TAP.bat`, or `"snmp": true` in
+  `tap.json`.
 - Not installed: nothing starts, and nothing listens. `/api/snmp` answers `{"installed": false}`, and the XTM tab
   shows NOT INSTALLED.
 - The install profile still applies: with a profile that serves nothing (listen, local), the agent does not answer.
