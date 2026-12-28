@@ -1,5 +1,51 @@
 # M161 SNMP: receivers and transmitter
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### M161-AGENT SNMP Agent and Transmitted tree
+
+```mermaid
+flowchart LR
+    M161_AGENT__udp(["UDP 161"])
+    M161_AGENT__access{{"TRANSMIT, COMMUNITY"}}
+    M161_AGENT__answer["GET, NEXT, BULK"]
+    M161_AGENT__modules(["TAP MODULES"])
+    M161_AGENT__tallies(["IS-07 TALLIES"])
+    M161_AGENT__tree[("OID TREE")]
+    M161_AGENT__reply(["RESPONSE PDU"])
+    M161_AGENT__face(["TRANSMITTED ROWS"])
+    M161_AGENT__udp --> M161_AGENT__access
+    M161_AGENT__access --> M161_AGENT__answer
+    M161_AGENT__modules --> M161_AGENT__tree
+    M161_AGENT__tallies --> M161_AGENT__tree
+    M161_AGENT__tree --> M161_AGENT__answer
+    M161_AGENT__answer --> M161_AGENT__reply
+    M161_AGENT__tree --> M161_AGENT__face
+```
+
+### M161-RECEIVER SNMP Receiver (one per device added)
+
+```mermaid
+flowchart LR
+    M161_RECEIVER__add(["ADD LINK"])
+    M161_RECEIVER__walker[["WALK THREAD"]]
+    M161_RECEIVER__session["SNMP SESSION"]
+    M161_RECEIVER__remote(["REMOTE AGENT"])
+    M161_RECEIVER__walked[("WALKED TREE")]
+    M161_RECEIVER__face(["TREE ROWS"])
+    M161_RECEIVER__add --> M161_RECEIVER__walker
+    M161_RECEIVER__session --> M161_RECEIVER__remote
+    M161_RECEIVER__remote --> M161_RECEIVER__session
+    M161_RECEIVER__session --> M161_RECEIVER__walked
+    M161_RECEIVER__walked --> M161_RECEIVER__face
+    M161_RECEIVER__walker -.-> M161_RECEIVER__session
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|

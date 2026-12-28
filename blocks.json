@@ -1,0 +1,178 @@
+{
+ "format": 1,
+ "devices": [
+  {
+   "device": "M161-AGENT",
+   "title": "SNMP Agent and Transmitted tree",
+   "plugin": "snmp",
+   "source": [
+    "rust/src/lib.rs",
+    "rust/src/plugin.rs",
+    "rust/src/store.rs",
+    "rust/src/agent.rs",
+    "rust/src/pdu.rs",
+    "rust/src/ber.rs",
+    "rust/src/mib.rs",
+    "rust/src/tap_tree.rs"
+   ],
+   "blocks": [
+    {
+     "id": "udp",
+     "label": "UDP 161",
+     "role": "input",
+     "does": "WBS_SNMP_PORT; 1161 when 161 is refused; runs only when SNMP is installed"
+    },
+    {
+     "id": "access",
+     "label": "TRANSMIT, COMMUNITY",
+     "role": "switch",
+     "does": "Silent unless TRANSMIT is on and the profile announces; v1 and v2c with the community (public), v3 refused"
+    },
+    {
+     "id": "answer",
+     "label": "GET, NEXT, BULK",
+     "role": "processor",
+     "does": "Read only, SET is refused; at most 200 repetitions, about 60000 bytes a reply"
+    },
+    {
+     "id": "modules",
+     "label": "TAP MODULES",
+     "role": "input",
+     "does": "Each module as its IS-12 device: objects, values, user labels"
+    },
+    {
+     "id": "tallies",
+     "label": "IS-07 TALLIES",
+     "role": "input",
+     "does": "Every tally with its path, state and time"
+    },
+    {
+     "id": "tree",
+     "label": "OID TREE",
+     "role": "store",
+     "does": "MIB-II system and WBS-TAP-MIB under 1.3.6.1.4.1.32473.1, built on demand and kept 2 s"
+    },
+    {
+     "id": "reply",
+     "label": "RESPONSE PDU",
+     "role": "output",
+     "does": "Back to the asking address"
+    },
+    {
+     "id": "face",
+     "label": "TRANSMITTED ROWS",
+     "role": "output",
+     "does": "GET /api/snmp?tree=tap, 400 rows a page"
+    }
+   ],
+   "connections": [
+    [
+     "udp",
+     "access"
+    ],
+    [
+     "access",
+     "answer"
+    ],
+    [
+     "modules",
+     "tree"
+    ],
+    [
+     "tallies",
+     "tree"
+    ],
+    [
+     "tree",
+     "answer"
+    ],
+    [
+     "answer",
+     "reply"
+    ],
+    [
+     "tree",
+     "face"
+    ]
+   ]
+  },
+  {
+   "device": "M161-RECEIVER",
+   "title": "SNMP Receiver (one per device added)",
+   "plugin": "snmp",
+   "source": [
+    "rust/src/lib.rs",
+    "rust/src/store.rs",
+    "rust/src/receive.rs",
+    "rust/src/client.rs",
+    "rust/src/pdu.rs",
+    "rust/src/usm.rs"
+   ],
+   "blocks": [
+    {
+     "id": "add",
+     "label": "ADD LINK",
+     "role": "input",
+     "does": "Link, name, password (8 or more for v3); kept in snmp.json, mode 0600 on Unix"
+    },
+    {
+     "id": "walker",
+     "label": "WALK THREAD",
+     "role": "control",
+     "does": "WALK, ADD or the first look starts one walk of 1.3.6.1"
+    },
+    {
+     "id": "session",
+     "label": "SNMP SESSION",
+     "role": "processor",
+     "does": "v2c else v1 with no password; v3 SHA-1 or MD5, AES-128 or none; 1.5 s timeout, 2 retries"
+    },
+    {
+     "id": "remote",
+     "label": "REMOTE AGENT",
+     "role": "input",
+     "does": "UDP port 161 by default; GETBULK of 25, GETNEXT in v1"
+    },
+    {
+     "id": "walked",
+     "label": "WALKED TREE",
+     "role": "store",
+     "does": "At most 100000 objects or 180 s; sysName names the module"
+    },
+    {
+     "id": "face",
+     "label": "TREE ROWS",
+     "role": "output",
+     "does": "GET /api/snmp?tree=, shown only: never retransmitted"
+    }
+   ],
+   "connections": [
+    [
+     "add",
+     "walker"
+    ],
+    [
+     "session",
+     "remote"
+    ],
+    [
+     "remote",
+     "session"
+    ],
+    [
+     "session",
+     "walked"
+    ],
+    [
+     "walked",
+     "face"
+    ],
+    [
+     "walker",
+     "session",
+     "control"
+    ]
+   ]
+  }
+ ]
+}

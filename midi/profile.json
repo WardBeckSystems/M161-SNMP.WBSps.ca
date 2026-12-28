@@ -32,9 +32,163 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State"
+        "State",
+        "X-Blocks"
       ],
-      "parameters": []
+      "parameters": [],
+      "blocks": [
+        {
+          "name": "M161-AGENT/udp",
+          "label": "UDP 161",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/access",
+          "label": "TRANSMIT, COMMUNITY",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/answer",
+          "label": "GET, NEXT, BULK",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/modules",
+          "label": "TAP MODULES",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/tallies",
+          "label": "IS-07 TALLIES",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/tree",
+          "label": "OID TREE",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/reply",
+          "label": "RESPONSE PDU",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "M161-AGENT/face",
+          "label": "TRANSMITTED ROWS",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "M161-RECEIVER/add",
+          "label": "ADD LINK",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M161-RECEIVER/walker",
+          "label": "WALK THREAD",
+          "role": "control",
+          "parameters": []
+        },
+        {
+          "name": "M161-RECEIVER/session",
+          "label": "SNMP SESSION",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M161-RECEIVER/remote",
+          "label": "REMOTE AGENT",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M161-RECEIVER/walked",
+          "label": "WALKED TREE",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M161-RECEIVER/face",
+          "label": "TREE ROWS",
+          "role": "output",
+          "parameters": []
+        }
+      ],
+      "connections": [
+        {
+          "source": "M161-AGENT/udp",
+          "destination": "M161-AGENT/access",
+          "control": false
+        },
+        {
+          "source": "M161-AGENT/access",
+          "destination": "M161-AGENT/answer",
+          "control": false
+        },
+        {
+          "source": "M161-AGENT/modules",
+          "destination": "M161-AGENT/tree",
+          "control": false
+        },
+        {
+          "source": "M161-AGENT/tallies",
+          "destination": "M161-AGENT/tree",
+          "control": false
+        },
+        {
+          "source": "M161-AGENT/tree",
+          "destination": "M161-AGENT/answer",
+          "control": false
+        },
+        {
+          "source": "M161-AGENT/answer",
+          "destination": "M161-AGENT/reply",
+          "control": false
+        },
+        {
+          "source": "M161-AGENT/tree",
+          "destination": "M161-AGENT/face",
+          "control": false
+        },
+        {
+          "source": "M161-RECEIVER/add",
+          "destination": "M161-RECEIVER/walker",
+          "control": false
+        },
+        {
+          "source": "M161-RECEIVER/session",
+          "destination": "M161-RECEIVER/remote",
+          "control": false
+        },
+        {
+          "source": "M161-RECEIVER/remote",
+          "destination": "M161-RECEIVER/session",
+          "control": false
+        },
+        {
+          "source": "M161-RECEIVER/session",
+          "destination": "M161-RECEIVER/walked",
+          "control": false
+        },
+        {
+          "source": "M161-RECEIVER/walked",
+          "destination": "M161-RECEIVER/face",
+          "control": false
+        },
+        {
+          "source": "M161-RECEIVER/walker",
+          "destination": "M161-RECEIVER/session",
+          "control": true
+        }
+      ]
     }
   ]
 }
