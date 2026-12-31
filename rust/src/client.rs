@@ -273,7 +273,8 @@ impl Session {
                 state.at = Instant::now();
             }
         }
-        if message.flags & FLAG_AUTHENTICATION != 0 {
+        let authenticated = message.flags & FLAG_AUTHENTICATION != 0;
+        if authenticated {
             let at = message.authentication_at.ok_or("reply: no auth octets")?;
             if !usm::verify(version_3.protocol, &version_3.key, &reply, at) {
                 return Err("reply: wrong digest".into());
@@ -289,7 +290,13 @@ impl Session {
                 &plain
             }
         };
-        Ok(pdu::scoped_decode(scoped)?.1)
+        let answer = pdu::scoped_decode(scoped)?.1;
+        // Only a report may come with no digest (RFC 3414: an agent that does not know the user has no key to sign with). A
+        // response with none can come from any machine that writes this agent's address on its datagram.
+        if !authenticated && answer.tag != pdu::REPORT {
+            return Err("reply: not signed".into());
+        }
+        Ok(answer)
     }
 
     /// Gives the whole tree under `root`, in order, to its end: GETBULK (v2c, v3) or GETNEXT (v1).
@@ -340,6 +347,42 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An agent on the loopback that answers one signed request with a response; `signed` tells if it signs it.
+    fn answer_of(signed: bool) -> Result<Pdu, String> {
+        let (agent, socket) = (UdpSocket::bind("127.0.0.1:0").unwrap(), UdpSocket::bind("127.0.0.1:0").unwrap());
+        socket.connect(agent.local_addr().unwrap()).unwrap();
+        agent.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let (protocol, key) = (AuthenticationProtocol::Sha1, vec![7u8; 20]);
+        let agent_key = key.clone();
+        let agent = std::thread::spawn(move || {
+            let mut buffer = [0u8; 2048];
+            let (length, from) = agent.recv_from(&mut buffer).unwrap();
+            let message = pdu::version_3_decode(&buffer[..length]).unwrap();
+            let Data::Plain(scoped) = message.data else { panic!("not encrypted") };
+            let mut response = pdu::scoped_decode(scoped).unwrap().1;
+            response.tag = pdu::RESPONSE;
+            let scoped = pdu::scoped_pdu(b"engine", &response);
+            let usm = Usm { engine_id: b"engine".to_vec(), boots: 1, time: 1, user: b"desk".to_vec(), authentication_parameters: if signed { vec![0; 12] } else { Vec::new() }, privacy_parameters: Vec::new() };
+            let mut out = pdu::version_3_encode(message.message_id, if signed { FLAG_AUTHENTICATION } else { 0 }, &usm, Data::Plain(&scoped));
+            if signed {
+                usm::sign(protocol, &agent_key, &mut out.bytes, out.authentication_at.unwrap());
+            }
+            agent.send_to(&out.bytes, from).unwrap();
+        });
+        let security = Security::V3(V3 { engine: b"engine".to_vec(), boots: 1, time: 1, at: Instant::now(), user: b"desk".to_vec(), protocol, key, privacy: None });
+        let mut session = Session { socket, security, timeout: Duration::from_secs(5), retries: 0, salt: 1 };
+        let answer = session.request(Pdu::new(pdu::GET, next_id(), vec![(Oid(vec![1, 3, 6]), Value::Null)]));
+        agent.join().unwrap();
+        answer
+    }
+
+    /// A response with no digest is not taken from a session that signs.
+    #[test]
+    fn a_response_that_is_not_signed_is_refused() {
+        assert!(answer_of(true).is_ok());
+        assert_eq!(answer_of(false).unwrap_err(), "reply: not signed");
+    }
 
     /// Checks the links: the default port, a port, a path, IPv6 (Internet Protocol version 6) and an empty link.
     #[test]
