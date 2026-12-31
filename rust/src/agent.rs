@@ -157,7 +157,8 @@ pub fn serve(socket: UdpSocket) {
             continue;
         }
         REQUESTS.fetch_add(1, Ordering::Relaxed);
-        let current_tree = tree();
+        // Why: the tree asks every plugin; one that fails must not end the agent
+        let Some(current_tree) = wbs_common::guard(tree) else { continue };
         let response = answer(&current_tree, &request, version == 0);
         let mut out = pdu::community_encode(version, &community, &response);
         if out.len() > LARGEST_REPLY + 4000 {

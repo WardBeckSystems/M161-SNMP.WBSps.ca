@@ -25,6 +25,8 @@ pub const ROOT: [u32; 4] = [1, 3, 6, 1];
 pub const MOST_OBJECTS: usize = 100_000;
 /// The longest time of one walk. Why: a slow agent must not keep a walk thread for ever.
 pub const LONGEST_WALK: Duration = Duration::from_secs(180);
+/// The most bytes of all the texts of a walk. Why: a text can have 64 kilobytes, and the page keeps each walk.
+const MOST_BYTES: usize = 32 * 1024 * 1024;
 
 /// The last request id. Why: each request needs a new id, so that a late reply is not taken for the next one.
 static IDS: AtomicU32 = AtomicU32::new(0);
@@ -301,15 +303,21 @@ impl Session {
 
     /// Gives the whole tree under `root`, in order, to its end: GETBULK (v2c, v3) or GETNEXT (v1).
     ///
-    /// Why: the user asked to read all the items in the tree. It stops at 100 000 objects or 180 seconds. `progress` gets
-    /// the count after each reply.
-    pub fn walk(&mut self, root: &Oid, mut progress: impl FnMut(usize)) -> Result<Vec<(Oid, Value)>, String> {
+    /// Why: the user asked to read all the items in the tree. It stops at 100 000 objects, 180 seconds or MOST_BYTES.
+    /// `progress` gets the count after each reply.
+    pub fn walk(&mut self, root: &Oid, progress: impl FnMut(usize)) -> Result<Vec<(Oid, Value)>, String> {
+        self.walk_within(root, MOST_BYTES, progress)
+    }
+
+    /// `walk`, with the most bytes of all the texts. Why: a test uses a small limit.
+    fn walk_within(&mut self, root: &Oid, most_bytes: usize, mut progress: impl FnMut(usize)) -> Result<Vec<(Oid, Value)>, String> {
         let started = Instant::now();
+        let mut bytes = 0;
         let bulk = !matches!(self.security, Security::Community(0, _));
         let mut out: Vec<(Oid, Value)> = Vec::new();
         let mut at = root.clone();
         'walk: loop {
-            if out.len() >= MOST_OBJECTS || started.elapsed() > LONGEST_WALK {
+            if out.len() >= MOST_OBJECTS || bytes > most_bytes || started.elapsed() > LONGEST_WALK {
                 break;
             }
             let mut request = Pdu::new(if bulk { pdu::GETBULK } else { pdu::GETNEXT }, next_id(), vec![(at.clone(), Value::Null)]);
@@ -336,6 +344,9 @@ impl Session {
                     break 'walk;
                 }
                 at = object_identifier.clone();
+                if let Value::Str(text) | Value::Opaque(text) = &value {
+                    bytes += text.len();
+                }
                 out.push((object_identifier, value));
             }
             progress(out.len());
@@ -375,6 +386,26 @@ mod tests {
         let answer = session.request(Pdu::new(pdu::GET, next_id(), vec![(Oid(vec![1, 3, 6]), Value::Null)]));
         agent.join().unwrap();
         answer
+    }
+
+    /// A walk stops when the texts are larger than the limit, although the agent always has one more object.
+    #[test]
+    fn a_walk_stops_at_its_limit_of_bytes() {
+        let (agent, socket) = (UdpSocket::bind("127.0.0.1:0").unwrap(), UdpSocket::bind("127.0.0.1:0").unwrap());
+        socket.connect(agent.local_addr().unwrap()).unwrap();
+        agent.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        std::thread::spawn(move || {
+            let mut buffer = [0u8; 2048];
+            for number in 1..=50u32 {
+                let Ok((length, from)) = agent.recv_from(&mut buffer) else { return };
+                let (version, community, mut response) = pdu::community_decode(&buffer[..length]).unwrap();
+                (response.tag, response.error_status, response.error_index) = (pdu::RESPONSE, 0, 0);
+                response.binds = vec![(Oid(vec![1, 3, 6, number]), Value::Str(vec![b'a'; 1000]))];
+                agent.send_to(&pdu::community_encode(version, &community, &response), from).unwrap();
+            }
+        });
+        let mut session = Session { socket, security: Security::Community(1, b"public".to_vec()), timeout: Duration::from_secs(2), retries: 0, salt: 1 };
+        assert_eq!(session.walk_within(&Oid(vec![1, 3, 6]), 4500, |_| {}).unwrap().len(), 5);
     }
 
     /// A response with no digest is not taken from a session that signs.
