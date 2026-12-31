@@ -4,7 +4,7 @@
 //!
 //! Why a separate file: the connection to the host is one job, apart from the module (lib.rs). The host calls `plug`.
 
-use wbs_plugin::reply::loads_obj;
+use wbs_plugin::reply::loads_object;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 /// The SNMP plugin. Why: the host finds the routes, the devices and the start through the `Plugin` trait.
@@ -29,7 +29,7 @@ impl Plugin for Snmp {
         }
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/snmp").then(|| loads_obj(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
+        (path == "/api/snmp").then(|| loads_object(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
     }
 }
 

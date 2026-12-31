@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use wbs_common::now_f64;
+use wbs_common::now_seconds;
 
 /// The most events that the state keeps. Why: GET /api/snmp sends the list; it must not grow without end.
 const EVENTS: usize = 100;
@@ -144,9 +144,9 @@ fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
 ///
 /// Why: the face shows the last events (walks, errors, the transmitter). Do not call it while the state is locked.
 pub(crate) fn event(message: String) {
-    wbs_log::info("SNMP", &message);
+    wbs_log::information("SNMP", &message);
     let mut st = state();
-    st.events.push_back((now_f64(), message));
+    st.events.push_back((now_seconds(), message));
     while st.events.len() > EVENTS {
         st.events.pop_front();
     }

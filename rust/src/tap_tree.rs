@@ -46,9 +46,9 @@ fn is12_devices() -> Vec<mib::Is12Device> {
         let paths: Vec<(&str, bool, bool)> = endpoints.iter().map(|endpoint| (endpoint.path.as_str(), endpoint.get, endpoint.post)).collect();
         let uuid = wbs_nmos_model::device_id(&host, name);
         let mut device = Device::new(name, &uuid, &format!("{host}-{name}"), version, &paths);
-        let parameters: Vec<wbs_plugin::params::Param> = all.iter().filter(|entry| entry.param.module == name).map(|entry| entry.param.clone()).collect();
-        device.add_params(&parameters);
-        let objects = device.objs.values().map(|object| {
+        let parameters: Vec<wbs_plugin::params::Parameter> = all.iter().filter(|entry| entry.param.module == name).map(|entry| entry.param.clone()).collect();
+        device.add_parameters(&parameters);
+        let objects = device.objects.values().map(|object| {
             let (kind, value, path) = match &object.kind {
                 Kind::Block(members) => ("block", members.iter().map(|member| member.to_string()).collect::<Vec<_>>().join(" "), String::new()),
                 Kind::DeviceManager => ("deviceManager", String::new(), String::new()),

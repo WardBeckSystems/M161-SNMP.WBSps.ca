@@ -84,7 +84,7 @@ pub fn installed() -> bool {
     match std::env::var("WBS_SNMP").ok().as_deref().map(str::trim) {
         Some("1") | Some("true") => true,
         Some("0") | Some("false") => false,
-        _ => wbs_common::profile::config().rest.get("snmp").and_then(|setting| setting.as_bool()).unwrap_or(false),
+        _ => wbs_common::profile::configuration().rest.get("snmp").and_then(|setting| setting.as_bool()).unwrap_or(false),
     }
 }
 
@@ -130,9 +130,9 @@ pub fn status(query: &str) -> Json {
     if !installed() {
         return json!({"installed": false, "hint": "SNMP is an install option: install the Tap again with --snmp (Windows: -Snmp), or WBS_SNMP=1"});
     }
-    if let Some(tree_key) = wbs_plugin::reply::qs_first(query, "tree") {
-        let from = wbs_plugin::reply::qs_first(query, "from").and_then(|from_text| from_text.parse::<Oid>().ok());
-        let limit = wbs_plugin::reply::qs_int(query, "limit", 400).unwrap_or(400).clamp(1, 5000) as usize;
+    if let Some(tree_key) = wbs_plugin::reply::query_value(query, "tree") {
+        let from = wbs_plugin::reply::query_value(query, "from").and_then(|from_text| from_text.parse::<Oid>().ok());
+        let limit = wbs_plugin::reply::query_integer(query, "limit", 400).unwrap_or(400).clamp(1, 5000) as usize;
         let (tree, name): (Arc<Vec<(Oid, Value)>>, String) = if tree_key == "tap" {
             (Arc::new(agent::tree().iter().map(|(key, value)| (key.clone(), value.clone())).collect()), "TAP".into())
         } else {
@@ -268,7 +268,7 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
 pub fn start() {
     started();
     if !installed() {
-        wbs_log::info("SNMP", "not installed (tap.json \"snmp\": false): nothing started");
+        wbs_log::information("SNMP", "not installed (tap.json \"snmp\": false): nothing started");
         return;
     }
     let want: u16 = std::env::var("WBS_SNMP_PORT").ok().and_then(|setting| setting.trim().parse().ok()).unwrap_or(161);

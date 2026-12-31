@@ -11,7 +11,7 @@ use crate::store::{save, state};
 use crate::{agent, client, event};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wbs_common::now_f64;
+use wbs_common::now_seconds;
 
 /// The time after which the thread walks a re-transmitted MIB again.
 ///
@@ -53,7 +53,7 @@ pub fn walk(id: u32) {
             .map(|tree| (security, tree))
         });
         let mut st = state();
-        st.walks.entry(id).or_default().at = now_f64();
+        st.walks.entry(id).or_default().at = now_seconds();
         match result {
             Ok((security, tree)) => {
                 let object_count = tree.len();
@@ -104,7 +104,7 @@ pub(crate) fn rewalker() {
             st.sources
                 .iter()
                 .filter(|source| source.retransmit)
-                .filter(|source| st.walks.get(&source.id).map(|walked| walked.state != "walking" && now_f64() - walked.at > REWALK.as_secs_f64()).unwrap_or(true))
+                .filter(|source| st.walks.get(&source.id).map(|walked| walked.state != "walking" && now_seconds() - walked.at > REWALK.as_secs_f64()).unwrap_or(true))
                 .map(|source| source.id)
                 .collect()
         };
