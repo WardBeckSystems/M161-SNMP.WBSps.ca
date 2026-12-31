@@ -244,27 +244,7 @@ Hold the model number M161 for 0.6 s: the board opens.
 <!-- made:use -->
 Open the XTM at [#discovery-8](https://xtm.wbsps.ca/#discovery-8) and [#discovery](https://xtm.wbsps.ca/#discovery). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
 
-**M161 SNMP Agent**
-
-1. PUSH TRANSMIT until it lights: the agent runs.
-2. PUSH TREE to see what it sends.
-3. TYPE a device's link, like snmp://10.0.0.5:161.
-4. TYPE its community below, for example public.
-5. PUSH ADD to read its MIB.
-6. WATCH a new module open for it.
-
-**M161 SNMP Receiver**
-
-1. PUSH WALK to read the whole MIB.
-2. WATCH OBJECTS. It counts what was read.
-3. TURN the wheel to scroll the tree.
-4. WATCH the rows. Each row is one object.
-
-**M161 SNMP Transmitted**
-
-1. PUSH TRANSMIT on the agent until it lights.
-2. PUSH TREE on the agent module.
-3. WATCH the rows. Each row is one object.
+The steps of each job are in the [Manual](#manual).
 <!-- /made:use -->
 
 SNMP AGENT does two jobs. TRANSMIT lets other equipment read this Tap. The form at its foot adds a device that you want
