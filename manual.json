@@ -1,0 +1,262 @@
+{
+  "modules": [
+    {
+      "model": "M161",
+      "name": "SNMP Agent",
+      "purpose": "This module lets a network monitoring system read the Audio Tap, and lets the console read other equipment. SNMP (Simple Network Management Protocol) is the usual protocol for the supervision of switches, power supplies and transmitters.",
+      "works": "The module does two jobs. TRANSMIT starts an agent that answers questions about the Tap: its modules, all parameters and all tallies. It is read only, for SNMP v1 and v2c. The form at the bottom adds another device. The Tap reads all its data one time, and a new module shows it. The agent never sends the data of another device.",
+      "controls": [
+        {
+          "name": "TRANSMIT",
+          "does": "Starts and stops the agent. The key lights while it is on. It starts on.",
+          "match": [
+            "[data-snmp=\"transmit\"]"
+          ]
+        },
+        {
+          "name": "TREE",
+          "does": "Shows all that the agent sends, in the module SNMP TRANSMITTED. Push it again to close that module.",
+          "match": [
+            "[data-snmp-act=\"tap\"]"
+          ]
+        },
+        {
+          "name": "MIB",
+          "does": "Saves the file WBS-TAP-MIB.txt. A MIB (Management Information Base) tells the monitoring system the names of the data.",
+          "match": [
+            ".snmp-mib"
+          ]
+        },
+        {
+          "name": "State screen",
+          "does": "Shows UDP (User Datagram Protocol), the port and the community. OFF means that the agent is stopped.",
+          "match": [
+            "[data-snmp-mode]"
+          ]
+        },
+        {
+          "name": "Link",
+          "does": "The address of the device to read, such as snmp://10.0.0.5:161.",
+          "match": [
+            "[name=\"link\"]"
+          ]
+        },
+        {
+          "name": "Community or user",
+          "does": "The community for v2c, or the user name for v3. An empty box means public.",
+          "match": [
+            "[name=\"name\"]"
+          ]
+        },
+        {
+          "name": "Password",
+          "does": "The password for SNMP v3, 8 characters or more. Leave it empty for v2c.",
+          "match": [
+            "[name=\"password\"]"
+          ]
+        },
+        {
+          "name": "ADD",
+          "does": "Adds the device and starts to read it.",
+          "match": [
+            ".snmp-add .dv-btn"
+          ]
+        },
+        {
+          "name": "Message line",
+          "does": "Shows the error when the device cannot be added.",
+          "match": [
+            "[data-snmp-msg]"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "let a monitoring system read the Tap",
+          "steps": [
+            "Push TRANSMIT until it lights.",
+            "Push MIB and put the file in the monitoring system.",
+            "Read the port and the community on the state screen.",
+            "Set the address of this computer, the port and the community in the monitoring system.",
+            "Start a walk there."
+          ],
+          "result": "The monitoring system shows the modules, parameters and tallies of the Tap."
+        },
+        {
+          "title": "read another device",
+          "steps": [
+            "Type the link of the device.",
+            "Type its community, or its user name and password.",
+            "Push ADD.",
+            "Wait for the new module."
+          ],
+          "result": "A new module with the name of the device shows all its data."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The state screen shows NO TAP.",
+          "cause": "The Audio Tap does not run on this computer.",
+          "remedy": "Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it."
+        },
+        {
+          "sign": "The screen shows NOT INSTALLED.",
+          "cause": "SNMP is an option of the installer, and it was not selected.",
+          "remedy": "Install the Tap again with the option --snmp."
+        },
+        {
+          "sign": "The screen shows PROFILE: NOT SERVED.",
+          "cause": "The install profile of the Tap does not serve the network.",
+          "remedy": "Install the Tap again with a profile that announces."
+        },
+        {
+          "sign": "The port on the screen is 1161 and not 161.",
+          "cause": "The system did not permit port 161 to the Tap.",
+          "remedy": "Set port 1161 in the monitoring system, or install the Tap with its installer."
+        },
+        {
+          "sign": "The monitoring system gets no answer.",
+          "cause": "The community is different, or the firewall blocks the port.",
+          "remedy": "Compare the community with the state screen. Then open the UDP port."
+        }
+      ],
+      "notes": [
+        "The agent uses the number 1.3.6.1.4.1.32473.1. This is a number for documentation, until Ward-Beck has its own."
+      ]
+    },
+    {
+      "model": "M161",
+      "name": "SNMP Receiver",
+      "purpose": "This module shows all the data of one SNMP device. There is one module for each device that you added in SNMP AGENT, with the name of the device at its foot. SNMP is the Simple Network Management Protocol.",
+      "works": "The Audio Tap asks the device for each object, one after the other. This is a walk. It stops at 100 000 objects or after 3 min. The values are those of the last walk: they do not change until you push WALK. Without a password the Tap uses v2c, and v1 when the device does not answer. With a password it uses v3.",
+      "controls": [
+        {
+          "name": "Link line",
+          "does": "Shows the address of the device.",
+          "match": [
+            ".snmp-link"
+          ]
+        },
+        {
+          "name": "State line",
+          "does": "Shows the version of SNMP, the community or user, and the state: WAITING, WALKING with a count, OBJECTS with the total, or ERROR.",
+          "match": [
+            ".snmp-sub"
+          ]
+        },
+        {
+          "name": "WALK",
+          "does": "Reads the whole device again. The key lights during the walk.",
+          "match": [
+            "[data-snmp-act=\"walk\"]"
+          ]
+        },
+        {
+          "name": "×",
+          "does": "Forgets the device. A question comes first.",
+          "match": [
+            "[data-snmp-act=\"remove\"]"
+          ]
+        },
+        {
+          "name": "Tree",
+          "does": "Shows the name or number of each object with its value. Scroll down to load more, 400 lines at a time. Hold the pointer on a line to read its number and type.",
+          "match": [
+            ".snmp-tree"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "read the newest values",
+          "steps": [
+            "Push WALK.",
+            "Wait until the state line shows OBJECTS.",
+            "Scroll to the object that you need."
+          ],
+          "result": "The tree shows the values of this moment."
+        },
+        {
+          "title": "find the object number for a monitoring system",
+          "steps": [
+            "Find the value that you know in the tree.",
+            "Hold the pointer on its line.",
+            "Read the number."
+          ],
+          "result": "You have the object number and its type for the monitoring system."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The state line shows ERROR.",
+          "cause": "The device did not answer, or the login is wrong.",
+          "remedy": "Read the red text. Test the address, then add the device again with the correct community or password."
+        },
+        {
+          "sign": "The text says “wrong password (digest)”.",
+          "cause": "The v3 password is not correct.",
+          "remedy": "Push × and add the device again with the correct password."
+        },
+        {
+          "sign": "The values do not change.",
+          "cause": "The module shows the last walk, not live data.",
+          "remedy": "Push WALK."
+        }
+      ]
+    },
+    {
+      "model": "M161",
+      "name": "SNMP Transmitted",
+      "purpose": "This module shows what the SNMP agent of the Audio Tap sends. Use it to find the object number of a parameter or tally for a monitoring system. SNMP is the Simple Network Management Protocol.",
+      "works": "The tree has the system data, a table of the Tap modules, a table of all parameters and a table of all tallies. The Tap builds it at the moment that someone asks. The module shows the tree of the moment when you opened it with TREE.",
+      "controls": [
+        {
+          "name": "Root line",
+          "does": "Shows the number that all objects of the Tap start with, and the parts of the tree.",
+          "match": [
+            ".snmp-sub"
+          ]
+        },
+        {
+          "name": "Tree",
+          "does": "Shows the name or number of each object with its value. Scroll down to load more, 400 lines at a time. Hold the pointer on a line to read its number and type.",
+          "match": [
+            ".snmp-tree"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "title": "find the object number of a tally",
+          "steps": [
+            "Push TREE in SNMP AGENT.",
+            "Scroll to the tallies, near the end of the tree.",
+            "Hold the pointer on the line of the tally.",
+            "Read the number and type it in the monitoring system."
+          ],
+          "result": "The monitoring system can read the state of that tally."
+        },
+        {
+          "title": "see the newest values",
+          "steps": [
+            "Push TREE in SNMP AGENT to close this module.",
+            "Push TREE again."
+          ],
+          "result": "The tree shows the values of this moment."
+        }
+      ],
+      "faults": [
+        {
+          "sign": "The module is not there.",
+          "cause": "TREE is off.",
+          "remedy": "Push TREE in SNMP AGENT."
+        },
+        {
+          "sign": "The tree shows data, but the monitoring system gets nothing.",
+          "cause": "The agent is stopped. The tree also shows without it.",
+          "remedy": "Push TRANSMIT in SNMP AGENT until it lights."
+        }
+      ]
+    }
+  ]
+}

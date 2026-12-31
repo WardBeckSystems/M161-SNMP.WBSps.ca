@@ -68,6 +68,157 @@ crate `wbs-snmp`). It is an **install option**: the Tap runs it only where the u
 - It started from [LikeDotAudio/APK.plugin.protocol.SNMP](https://github.com/LikeDotAudio/APK.plugin.protocol.SNMP)
   (its OID grammar).
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+- M161 SNMP Agent
+- M161 SNMP Receiver
+- M161 SNMP Transmitted
+
+### M161 SNMP Agent
+
+#### What it is for
+
+This module lets a network monitoring system read the Audio Tap, and lets the console read other equipment. SNMP (Simple Network Management Protocol) is the usual protocol for the supervision of switches, power supplies and transmitters.
+
+#### How it works
+
+The module does two jobs. TRANSMIT starts an agent that answers questions about the Tap: its modules, all parameters and all tallies. It is read only, for SNMP v1 and v2c. The form at the bottom adds another device. The Tap reads all its data one time, and a new module shows it. The agent never sends the data of another device.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **TRANSMIT** | Starts and stops the agent. The key lights while it is on. It starts on. |
+| 2 | **TREE** | Shows all that the agent sends, in the module SNMP TRANSMITTED. Push it again to close that module. |
+| 3 | **MIB** | Saves the file WBS-TAP-MIB.txt. A MIB (Management Information Base) tells the monitoring system the names of the data. |
+| 4 | **State screen** | Shows UDP (User Datagram Protocol), the port and the community. OFF means that the agent is stopped. |
+| 5 | **Link** | The address of the device to read, such as snmp://10.0.0.5:161. |
+| 6 | **Community or user** | The community for v2c, or the user name for v3. An empty box means public. |
+| 7 | **Password** | The password for SNMP v3, 8 characters or more. Leave it empty for v2c. |
+| 8 | **ADD** | Adds the device and starts to read it. |
+| 9 | **Message line** | Shows the error when the device cannot be added. |
+
+#### How to let a monitoring system read the Tap
+
+1. Push TRANSMIT until it lights.
+2. Push MIB and put the file in the monitoring system.
+3. Read the port and the community on the state screen.
+4. Set the address of this computer, the port and the community in the monitoring system.
+5. Start a walk there.
+
+**Result:** The monitoring system shows the modules, parameters and tallies of the Tap.
+
+#### How to read another device
+
+1. Type the link of the device.
+2. Type its community, or its user name and password.
+3. Push ADD.
+4. Wait for the new module.
+
+**Result:** A new module with the name of the device shows all its data.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The state screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it. |
+| The screen shows NOT INSTALLED. | SNMP is an option of the installer, and it was not selected. | Install the Tap again with the option --snmp. |
+| The screen shows PROFILE: NOT SERVED. | The install profile of the Tap does not serve the network. | Install the Tap again with a profile that announces. |
+| The port on the screen is 1161 and not 161. | The system did not permit port 161 to the Tap. | Set port 1161 in the monitoring system, or install the Tap with its installer. |
+| The monitoring system gets no answer. | The community is different, or the firewall blocks the port. | Compare the community with the state screen. Then open the UDP port. |
+
+#### Good to know
+
+- The agent uses the number 1.3.6.1.4.1.32473.1. This is a number for documentation, until Ward-Beck has its own.
+
+### M161 SNMP Receiver
+
+#### What it is for
+
+This module shows all the data of one SNMP device. There is one module for each device that you added in SNMP AGENT, with the name of the device at its foot. SNMP is the Simple Network Management Protocol.
+
+#### How it works
+
+The Audio Tap asks the device for each object, one after the other. This is a walk. It stops at 100 000 objects or after 3 min. The values are those of the last walk: they do not change until you push WALK. Without a password the Tap uses v2c, and v1 when the device does not answer. With a password it uses v3.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Link line** | Shows the address of the device. |
+| 2 | **State line** | Shows the version of SNMP, the community or user, and the state: WAITING, WALKING with a count, OBJECTS with the total, or ERROR. |
+| 3 | **WALK** | Reads the whole device again. The key lights during the walk. |
+| 4 | **×** | Forgets the device. A question comes first. |
+| 5 | **Tree** | Shows the name or number of each object with its value. Scroll down to load more, 400 lines at a time. Hold the pointer on a line to read its number and type. |
+
+#### How to read the newest values
+
+1. Push WALK.
+2. Wait until the state line shows OBJECTS.
+3. Scroll to the object that you need.
+
+**Result:** The tree shows the values of this moment.
+
+#### How to find the object number for a monitoring system
+
+1. Find the value that you know in the tree.
+2. Hold the pointer on its line.
+3. Read the number.
+
+**Result:** You have the object number and its type for the monitoring system.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The state line shows ERROR. | The device did not answer, or the login is wrong. | Read the red text. Test the address, then add the device again with the correct community or password. |
+| The text says “wrong password (digest)”. | The v3 password is not correct. | Push × and add the device again with the correct password. |
+| The values do not change. | The module shows the last walk, not live data. | Push WALK. |
+
+### M161 SNMP Transmitted
+
+#### What it is for
+
+This module shows what the SNMP agent of the Audio Tap sends. Use it to find the object number of a parameter or tally for a monitoring system. SNMP is the Simple Network Management Protocol.
+
+#### How it works
+
+The tree has the system data, a table of the Tap modules, a table of all parameters and a table of all tallies. The Tap builds it at the moment that someone asks. The module shows the tree of the moment when you opened it with TREE.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **Root line** | Shows the number that all objects of the Tap start with, and the parts of the tree. |
+| 2 | **Tree** | Shows the name or number of each object with its value. Scroll down to load more, 400 lines at a time. Hold the pointer on a line to read its number and type. |
+
+#### How to find the object number of a tally
+
+1. Push TREE in SNMP AGENT.
+2. Scroll to the tallies, near the end of the tree.
+3. Hold the pointer on the line of the tally.
+4. Read the number and type it in the monitoring system.
+
+**Result:** The monitoring system can read the state of that tally.
+
+#### How to see the newest values
+
+1. Push TREE in SNMP AGENT to close this module.
+2. Push TREE again.
+
+**Result:** The tree shows the values of this moment.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The module is not there. | TREE is off. | Push TREE in SNMP AGENT. |
+| The tree shows data, but the monitoring system gets nothing. | The agent is stopped. The tree also shows without it. | Push TRANSMIT in SNMP AGENT until it lights. |
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->
